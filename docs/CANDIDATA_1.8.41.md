@@ -1,14 +1,16 @@
 # Versión candidata 1.8.41 — Trazabilidad, Mermas, Cierre y Destrucción
 
-> **Candidata vigente (01-12; prevalece sobre las tablas de abajo):** escritorio `564102c`
-> (instalador SHA256 `F845BD44362968EE…`), web `e9874e6` (`qcc-web-0.11.0_photino-1.8.41_564102c_web-e9874e6`),
-> apisapfaret `d21e2b1` sobre la rama de MCC (ver su `LEEME.txt`; la `d87d118` queda descartada). SQL, API INNPACK
-> `6c95fb8` y fps-api **ya están en producción**: no repetirlos. Los cambios del 01-12 son solo de escritorio y web:
-> para el piloto basta instalar este Setup en el equipo piloto (y la web si se va a probar). Pruebas y estado:
-> `CUMPLIMIENTO_REQUERIMIENTO_MARIELA.md`, secciones 6 y 7. Preguntas: `CUESTIONARIO_MARIELA.md`.
+> **Candidata vigente (01-12; prevalece sobre las tablas de abajo):** escritorio `ba2247f`
+> (instalador SHA256 `1934244C642005A8…`), web `qcc-web-0.11.0_photino-1.8.41_ba2247f_web-e9874e6`, API INNPACK
+> `62b0b2e` (`api-innpack\`, SHA256 `B19F30F8A8C472AC…`) y apisapfaret `d21e2b1` (ver su `LEEME.txt`). SQL, API INNPACK
+> `6c95fb8` y fps-api **ya están en producción**: no repetirlos. Para el piloto basta instalar el Setup.
+>
+> **API `62b0b2e` (opcional para el piloto, sin SQL):** agrega el tope por folio en el servidor. Antes de reemplazar:
+> contrastar que la DLL productiva sea la de `6c95fb8`, respaldar DLL y PDB, reiniciar solo `QualityControlInnpackPool`.
+> Verificar que la API tenga configurado FPS. Reversión: restaurar el respaldo. Solo con autorización expresa.
 >
 > Probar además en Photino: "Conciliar diferencias", historial de una merma, agregar al certificado un folio desde los
-> registros de Calidad (y que no permita superar su cantidad) y, en una NP con pallets, "Paletizado registrado" en el
+> registros de Calidad (no debe permitir superar su cantidad) y, en una NP con pallets, "Paletizado registrado" en el
 > Cierre.
 
 26-11-2026, actualizado el 01-12. **Candidata para validación final. 1.8.41 sin publicar**; `latest.json` no se

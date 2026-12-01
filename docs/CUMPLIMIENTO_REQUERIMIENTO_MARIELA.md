@@ -52,7 +52,7 @@ Nada está aceptado todavía por Calidad. El escritorio 1.8.41 no está publicad
 | Pide | Hay | Falta | Sistema | Estado | Solución más simple |
 |---|---|---|---|---|---|
 | Pestañas por estado y datos 01–09 (06.01–06.03) | Sí, salvo el estado "Pendiente de revisión" | Quién revisa y qué comprueba | SAP, FPS | Por validar / Mariela | Preguntar antes de agregar un estado |
-| Seleccionar registros, saldo, parcial, varios lotes/pallets, sin duplicar, evidencias (06.04) | Sí. **01-12:** folios QCS, no conformidades y defectos de inspección se agregan como líneas sin cantidad (la escribe la persona); no se duplica la referencia, avisa si ya está en otro certificado activo y la suma por folio no supera su cantidad. Búsqueda por certificado, cliente o producto | Un lote sin pallet no tiene saldo conocido. El tope por folio se controla en pantalla (no en la API) y requiere cargar los registros de la NP | CDB, QCS | Por validar | Piloto |
+| Seleccionar registros, saldo, parcial, varios lotes/pallets, sin duplicar, evidencias (06.04) | Sí. **01-12:** folios QCS, no conformidades y defectos de inspección se agregan como líneas sin cantidad (la escribe la persona); no se duplica la referencia, avisa si ya está en otro certificado activo y la suma por folio no supera su cantidad. Búsqueda por certificado, cliente o producto | Un lote sin pallet no tiene saldo conocido. El tope por folio lo controla la pantalla y, desde la candidata de API `62b0b2e` (sin desplegar), también el servidor: consulta QCS al guardar; sin QCS no guarda. La referencia es el texto "Folio QCS N" de la línea | CDB, QCS | Por validar | Piloto |
 | Motivo, categoría, descripción, causa raíz, observaciones, solicitante (06.05–06.10) | Sí; **hoy:** operador elegible desde las corridas FPS | Si la causa manual requiere autorización; jefatura no tiene registro de origen | CDB, FPS | Terminado / Mariela | — |
 | Flujo de aprobación (06.11) | Tres cargos, aprobado ≠ ejecutado | Orden, firma, separación de personas. Hoy acepta cualquier orden y que quien crea apruebe los tres | CDB | Mariela | Con la respuesta es una validación en la API |
 | Correlativo, bloqueo sin aprobación, anulación, PDF V11, historial, no tocar SAP (06.12–06.13) | Sí | Comprobar el PDF en Photino | CDB | Por validar | Piloto |
@@ -71,47 +71,55 @@ Nada está aceptado todavía por Calidad. El escritorio 1.8.41 no está publicad
 
 | Prueba | Resultado |
 |---|---|
-| Reglas de Calidad NP (`tools/calidad_np_tests`) | 167/167 |
-| ZIP, anexos y puente (`tools/zip_anexos_tests`) | 24/24 |
-| Compilación del escritorio | Sin errores (3 advertencias) |
-| Pasarela web (`mvnw test`) | 1339/1339 |
-| Compuerta web `release-web.ps1` (Java, contrato Python, puente Node, contrato 344/344, paridad 0 críticos y 4 advertencias, sin secretos) | Aprobada |
-| apisapfaret / API INNPACK | Sin cambios desde el 26-11 (803 pasan y 38 omitidas / 217) |
+| Reglas de Calidad NP (`tools/calidad_np_tests`) | 169/169 |
+| API INNPACK (LocalDB), con 4 nuevas de tope por folio | 221/221 |
+| apisapfaret `d21e2b1`, copia limpia del commit | 803 pasan, 0 fallan, 38 omitidas (requieren SAP real) |
+| ZIP, anexos SAP simulados y puente (`tools/zip_anexos_tests`) | 24/24 |
+| Regresión: Clasificación de pallets / Evaluación por máquina / Evaluación por operador | 135/135 · 144/144 · 194/194 |
+| Regresión: Artículos NV / Laboratorio muestras (3 guiones) | 21/21 · 48/48 |
+| Compuerta web (`release-web.ps1`: Java, contrato 344/344, puente, paridad 0 críticos y 4 advertencias) | Aprobada |
 
-La paridad web se declara "compatible solo por contrato y simulaciones". Las tres huellas aprobadas el 01-12
-(`certificados.get`, `auditoria.list`, `paletizado.list`) las revisó Claude: **conviene que una persona las confirme**.
+- `test_inicio_faret.js` falla (7 de 17): está desactualizado desde antes (prueba del 13-11, controlador del 18-11, ninguno
+  tocado).
+- apisapfaret necesita `appsettings.json`, que no está en git ni en ese worktree: sin él fallan 271. Para la prueba se
+  usó la plantilla `appsettings.Example.json` en una copia temporal.
+- La paridad web es "compatible solo por contrato y simulaciones". Las tres huellas aprobadas el 01-12
+  (`certificados.get`, `auditoria.list`, `paletizado.list`) las revisó Claude: **conviene que una persona las confirme**.
 
 **Funcionales en navegador** (entorno aislado: front y `MessageRouter` reales, API INNPACK sobre LocalDB, NP ficticia
 9999; **no es la ventana Photino**)
 
-- Merma: alta, corrección con justificación e historial; Excel de mermas (con acumulado) y de balance.
-- "Conciliar diferencias" y el botón por fila llevan al Cierre (el botón por fila, simulando una NP de un ítem).
-- Cierre: sugeridos, guardado como nueva versión, PDF y Excel.
-- Certificado: línea desde folio, duplicado y exceso bloqueados, aviso entre certificados, borrador, tres aprobaciones,
-  emisión con correlativo y documento conservado, ejecución parcial (exige cantidad), PDF/Excel V11, búsqueda por
-  correlativo y anulación con motivo obligatorio.
-- Trazabilidad: procesos, 23 documentos del checklist, ZIP con índice y faltantes (8 adjuntos SAP listados como no
-  incluidos: no hay apisapfaret en el entorno), informe guardado, V05 y Excel.
-- Carga de los módulos INNPACK sin errores propios. Salir rápido de Admin planta o Formularios deja un error de consola
-  anterior a estos cambios.
-- Paletizado: verificado con respuesta simulada; en el entorno no existe y muestra "No disponible".
-
-El PDF se comprobó hasta la generación del documento (la impresión estaba simulada).
+- Merma con historial; Excel de mermas y balance; "Conciliar" lleva al Cierre; cierre guardado, PDF y Excel.
+- Certificado completo (aprobaciones, emisión, ejecución parcial, V11 en PDF y Excel, búsqueda, anulación).
+- **Tope por folio en la API real contra FPS ficticio:** rechaza exceso sumando otros certificados, folio ajeno, pliegos
+  y texto escrito a mano; guarda la cantidad exacta disponible y las líneas sin folio.
+- Documentos impresos: V11 revisado visualmente (secciones 1–10, correlativo, ejecución y aprobaciones); informe de
+  cierre revisado por contenido. La impresión del sistema no se probó.
+- Trazabilidad: 23 documentos, ZIP con índice y faltantes, informe guardado, V05 y Excel.
+- Regresión de pantallas: 22 de INNPACK y 20 de FARET abiertas. FARET sin errores de JavaScript, **sin datos** (el
+  entorno no tiene sus API ni permite iniciar sesión FARET). INNPACK: Producto terminado muestra error de filtros porque
+  la base de pruebas no tiene `parametros_control_visual.empresa` (código del 23-11, sin cambios); al cambiar muy rápido
+  de módulo aparecen errores de consola anteriores (no se reprodujeron navegando con pausa).
 
 **Con datos reales:** nada de lo construido el 01-12. Solo existe la comparación parcial de 8 NP hecha por TI el 26-11
-con la fps-api anterior (85 coinciden, 7 difieren, despachos no validables).
+con la fps-api anterior (85 coinciden, 7 difieren, despachos no validables). La comparación nueva
+(`tools/entorno_aislado/comparar_reales.js --produccion`, `PILOTO_1.8.41.md`) pide credenciales y la ejecuta TI. El
+acceso SQL de solo lectura disponible a Claude está declarado solo para `FARET_PRODUCCION`: no se usó sobre INNPACK.
 
-**No ejecutado:** ventana Photino, módulos FARET en pantalla, web en navegador y piloto. La prueba 14 del texto
+**No ejecutado:** ventana Photino, datos reales, adjuntos con SAP real, web en navegador y piloto. La prueba 14 del texto
 (ejercicio completo en 4 horas) solo puede medirla Calidad.
 
 ## 7. Candidata 1.8.41 (local; nada publicado ni desplegado)
 
-- Escritorio `564102c`: instalador `C:\Installers\QualityControlCenter_Setup_v1.8.41.exe` (SHA256 `F845BD44362968EE…`).
-- Web `e9874e6`: `qcc-web-0.11.0_photino-1.8.41_564102c_web-e9874e6`.
-- Paquete: `Desktop\Proyectos\_releases\qcc_1.8.41\` (el anterior quedó en `qcc_1.8.41_0d75a36`). Ver `CANDIDATA_1.8.41.md`.
-- API INNPACK `6c95fb8` y fps-api: ya en producción (TI, 26-11); sin cambios.
-- apisapfaret `d21e2b1` (adjuntos de nota de venta y recepción sobre la rama de MCC). Antes de desplegar, MCC debe
-  confirmar los dos commits que su rama tiene sobre la versión productiva (`ee3ce6e`) y TI contrastar la DLL.
+- Escritorio `ba2247f`: instalador `C:\Installers\QualityControlCenter_Setup_v1.8.41.exe` (SHA256 `1934244C642005A8…`).
+- Web: `qcc-web-0.11.0_photino-1.8.41_ba2247f_web-e9874e6`.
+- API INNPACK `62b0b2e` (tope por folio; DLL SHA256 `B19F30F8A8C472AC…`, SDK 10.0.404; sin SQL). **Sin desplegar:**
+  producción sigue en `6c95fb8`. El escritorio funciona con ambas. Requiere que la API productiva tenga configurado FPS
+  (la misma sección `FpsApi` que ya usa para liberaciones); si no, rechaza los certificados que referencien folios.
+- fps-api: ya en producción, sin cambios.
+- apisapfaret `d21e2b1` (adjuntos de nota de venta y recepción sobre MCC). Antes de desplegar, MCC debe confirmar los dos
+  commits que su rama tiene sobre la versión productiva (`ee3ce6e`) y TI contrastar la DLL.
+- Paquete: `Desktop\Proyectos\_releases\qcc_1.8.41\` (anteriores: `qcc_1.8.41_0d75a36` y `qcc_1.8.41_564102c`).
 
 ## 8. Pedido a Mantención (MCC), para su propia sesión de trabajo
 
@@ -120,3 +128,24 @@ con la fps-api anterior (85 coinciden, 7 difieren, despachos no validables).
   exigen una sesión de usuario con permiso `OtVer` y la API de estaciones tiene otro fin.
 - Confirmar que la clave de `FPS_FARET_MANT_ASSET_MAP` es el recurso de FPS y entregar el mapa vigente.
 - No se modificó MCC (tiene desarrollo en paralelo el 01-12).
+- Revisado otra vez el 01-12: MCC sin cambios desde el 27-11; sus rutas externas son de estaciones y exigen técnico.
+
+## 9. Dónde entra cada respuesta de Mariela
+
+Numeración de `CUESTIONARIO_MARIELA.md`. Es el punto de partida; el alcance final depende de la respuesta.
+
+| Preg. | Punto de entrada |
+|---|---|
+| 1 Cierre: cargos y áreas | API `CalidadNpController` (cierre y cierre por área); hoy el estado por área es informativo |
+| 2 Aprobación del certificado | Tabla `cert_destruccion_flujo` (cargo, orden, activo); orden y separación de personas en `Decidir`; aprobadores en `EsAprobador` |
+| 3 Pendiente de revisión | El estado ya existe en el SQL aplicado, la API y el front: falta la transición y su botón. Sin migración |
+| 4 Causa raíz manual | `LeerCertificado` (API) y formulario del certificado |
+| 5 Conciliar | `conciliar()` en Balance y Mermas |
+| 6 Fabricada | Origen del Cierre y `CalidadNp.paletizadoNp`. **El SQL solo admite QCS, FPS o MANUAL**: otro origen requiere migración |
+| 7 Nota de crédito | La regla vive en dos sitios: `fps-api` y `apisapfaret` (`DespachoNotaVentaService`), con pruebas de paridad |
+| 8 Factor | `trazabilidad_factor_item` y su confirmación |
+| 9–10 Documentos | Catálogo (SQL `2026_11_trazabilidad_documentos_factor`) y `registroEnOrigen` en Trazabilidad |
+| 11 Certificado del proveedor | Adjuntos de recepción (apisapfaret) |
+| 12 Planta | Búsqueda de Trazabilidad |
+| 13 Defectos | Lista de defectos de merma y certificado |
+| 14 Guía y molde | Ficha NP + ítem |
