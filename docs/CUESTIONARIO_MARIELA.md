@@ -1,35 +1,35 @@
 # Mariela, necesitamos estas definiciones
 
 Trazabilidad, Mermas, Cierre y Destrucción. Basta una respuesta corta en cada punto; si algo no está definido,
-indícalo así.
+indícalo así. Es el único cuestionario pendiente.
 
-**Quién hace cada cosa**
+## Quién hace cada cosa
 
-1. **Cierre de una NP:** ¿qué cargo lo pide y qué cargo lo aprueba? ¿Qué áreas participan y quién responde por cada una?
-2. **Certificado de destrucción:** ¿quién lo aprueba, lo firma, lo emite y puede anularlo? ¿Puede aprobarlo la misma
-   persona que lo creó? ¿Hay un **orden** obligatorio entre Jefatura de Calidad, Ejecutivo Comercial y Gerencia
-   Comercial (hoy se aceptan en cualquier orden)? ¿Qué firma es válida?
-3. **Causa raíz escrita a mano** (sin una no conformidad asociada): ¿se permite? ¿Alguien debe autorizarla?
+1. **Cierre de una NP:** ¿qué cargo lo pide y cuál lo aprueba? ¿Qué áreas participan y quién responde por cada una?
+2. **Certificado de destrucción:** ¿quién lo aprueba, firma, emite y anula? ¿Puede aprobarlo quien lo creó? ¿Hay un
+   orden obligatorio entre Jefatura de Calidad, Ejecutivo Comercial y Gerencia Comercial? ¿Qué firma es válida?
+   (Hoy se aceptan en cualquier orden y quien crea puede registrar las tres aprobaciones.)
+3. Pediste el estado **"Pendiente de revisión"** además de "Pendiente de aprobación": ¿quién revisa, qué comprueba y
+   puede devolver el certificado? Si es el mismo paso que la aprobación, indícalo.
+4. **Causa raíz escrita a mano** (sin no conformidad asociada): ¿se permite? ¿Alguien debe autorizarla?
 
-**Cómo se calcula**
+## Cómo se calcula
 
-4. Cuando hablas de **"conciliar"** las cantidades: ¿qué se revisa, quién puede hacerlo y qué debe quedar registrado?
-5. Si un cliente devuelve productos y se emite una **nota de crédito**, y los productos vuelven a la bodega: ¿se
-   restan de lo despachado?
-6. ¿Qué cantidad consideras **"fabricada"** y de qué registro la tomas hoy? ¿Qué pasa cuando el producto llega desde
-   FARET?
+5. **"Conciliar diferencias":** ¿qué se revisa, quién puede hacerlo y qué debe quedar registrado? (Hoy el botón lleva a
+   la justificación del Cierre de la NP.)
+6. ¿Qué cantidad es la **"fabricada"** oficial: unidades **paletizadas**, entradas de producción en **SAP** o la última
+   etapa de **FPS** en unidades? ¿Se registran todos los pallets? Si la NP tiene varios ítems, ¿cómo se sabe a cuál
+   pertenece cada pallet? ¿Qué pasa cuando el producto llega desde FARET?
+7. Si hay **nota de crédito** y los productos vuelven a bodega, ¿se restan de lo despachado?
+8. El **factor unidades por pliego**, ¿basta uno por ítem, confirmado por una persona? ¿Quién lo confirma?
 
-**Documentos y búsqueda**
+## Documentos y datos
 
-7. ¿Es correcta la lista de documentos por área que muestra el sistema y sus estados (Disponible, En revisión,
-   No digitalizado, No aplica, Pendiente)? ¿Quién es responsable de cada documento?
-8. ¿Dónde se guardan hoy estos registros: **limpieza (POES), control de plagas, formulación de tintas y
-   mantención de máquinas**?
-9. Cuando un proveedor entrega material, ¿cómo reconoces cuál de los archivos adjuntos es su **certificado**?
-10. En la búsqueda pediste filtrar por **"Planta"**: ¿a qué te refieres y qué opciones tendría?
-11. ¿Existe una **lista oficial de defectos** para describir lo que se destruye?
-12. Para la **guía técnica y el molde**: ¿basta con lo vigente hoy o necesitas la versión usada al fabricar esa NP?
-    ¿Dónde se consultan?
-
-**Adicional (26-11):** en el checklist documental, ¿basta que el registro exista en su sistema (por ejemplo, corridas en
-FPS o guías en SAP) para dar el documento por disponible, o necesita además el archivo cargado?
+9. ¿Es correcta la lista de documentos por área y sus estados? ¿Quién responde por cada documento? ¿Basta que el
+   registro exista en su sistema (corridas en FPS, guías en SAP) para darlo por disponible, o se necesita el archivo?
+10. ¿Dónde se guardan hoy **limpieza (POES), control de plagas, formulación de tintas y mantención de máquinas**?
+11. Entre los archivos adjuntos de una recepción, ¿cómo reconoces el **certificado del proveedor**?
+12. ¿Qué es **"Planta"** en la búsqueda: la planta que se anota en Paletizado? ¿Qué opciones tiene?
+13. ¿Existe una **lista oficial de defectos** para lo que se destruye?
+14. **Guía técnica y molde:** ¿basta lo vigente hoy o necesitas la versión usada al fabricar la NP? ¿Dónde se consulta
+    esa versión y la fecha de revisión del molde?

@@ -1,12 +1,19 @@
 # Versión candidata 1.8.41 — Trazabilidad, Mermas, Cierre y Destrucción
 
-> **Actualización 26-11, tarde (prevalece sobre las tablas de abajo):** escritorio `0d75a36` (instalador SHA256
-> `7ADB7118F21A58EB…`), web `1340b1c`, apisapfaret candidata `d21e2b1` sobre la rama de MCC (ver su `LEEME.txt`; la
-> `d87d118` queda descartada). SQL, API INNPACK y fps-api ya están en producción. Estado del requerimiento:
-> `CUMPLIMIENTO_REQUERIMIENTO_MARIELA.md`.
+> **Candidata vigente (01-12; prevalece sobre las tablas de abajo):** escritorio `564102c`
+> (instalador SHA256 `F845BD44362968EE…`), web `e9874e6` (`qcc-web-0.11.0_photino-1.8.41_564102c_web-e9874e6`),
+> apisapfaret `d21e2b1` sobre la rama de MCC (ver su `LEEME.txt`; la `d87d118` queda descartada). SQL, API INNPACK
+> `6c95fb8` y fps-api **ya están en producción**: no repetirlos. Los cambios del 01-12 son solo de escritorio y web:
+> para el piloto basta instalar este Setup en el equipo piloto (y la web si se va a probar). Pruebas y estado:
+> `CUMPLIMIENTO_REQUERIMIENTO_MARIELA.md`, secciones 6 y 7. Preguntas: `CUESTIONARIO_MARIELA.md`.
+>
+> Probar además en Photino: "Conciliar diferencias", historial de una merma, agregar al certificado un folio desde los
+> registros de Calidad (y que no permita superar su cantidad) y, en una NP con pallets, "Paletizado registrado" en el
+> Cierre.
 
-26-11-2026. **Candidata para revisión funcional. Nada desplegado ni publicado**; `latest.json` no se modificó.
-No publicar el instalador 1.8.40. Antes de desplegar: `.claude/DEPLOY_POLICY.md` y `docs/OPERACION_DESPLIEGUE_QCC.md`.
+26-11-2026, actualizado el 01-12. **Candidata para validación final. 1.8.41 sin publicar**; `latest.json` no se
+modificó. No publicar el instalador 1.8.40. Antes de desplegar: `.claude/DEPLOY_POLICY.md` y
+`docs/OPERACION_DESPLIEGUE_QCC.md`.
 
 ## Estado al 26-11 (después del despliegue de TI)
 
@@ -45,12 +52,12 @@ Carpeta `Desktop\Proyectos\_releases\qcc_1.8.41\` (hashes en `SHA256SUMS.txt`; l
 
 | Paquete | Origen (commit local, sin push) | Notas |
 |---|---|---|
-| `desktop\QualityControlCenter_Setup_v1.8.41.exe` | escritorio `0f9282a` | También en `C:\Installers\`. `QCC.Updater` sin cambios |
+| `desktop\QualityControlCenter_Setup_v1.8.41.exe` | escritorio `564102c` | También en `C:\Installers\`. `QCC.Updater` sin cambios |
 | `api-innpack\` (DLL + PDB) | API INNPACK `6c95fb8`, SDK 10.0.404 | **Exige** la migración 2026_12 |
-| `apisapfaret\` (DLL + PDB) | apisapfaret `d87d118`, SDK 9.0.318 | Incluye adjuntos SAP y despacho por nota de venta |
+| `apisapfaret\` (DLL + PDB) | apisapfaret `d21e2b1`, SDK 9.0.318 | Incluye adjuntos SAP y despacho por nota de venta |
 | `fps-api\src\` (2 archivos) | sin git | `trazabilidad.service.js` y `trazabilidad.routes.js` |
 | `sql\` | repo API INNPACK | Respaldo, migración, verificación y rollback |
-| `web\qcc-web-0.11.0_photino-1.8.41_...\` | web `4b2da32` | Compuerta completa aprobada |
+| `web\qcc-web-0.11.0_photino-1.8.41_...\` | web `e9874e6` | Compuerta completa aprobada el 01-12 |
 
 Antes de reemplazar una DLL: comparar la de producción con una compilación del commit que está desplegado. Si no
 coincide, detenerse (la rama puede traer cambios que no son de este requerimiento).
