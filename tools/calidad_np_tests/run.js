@@ -560,6 +560,9 @@ check("folio: dentro de la cantidad", C.excesoFolios([linea("Folio QCS 7002 · C
 check("folio: varias líneas no la superan", C.excesoFolios([linea("Folio QCS 7002 · CUARENTENA", 500), linea("Folio QCS 7002 · tono", 301)], [], folios) !== null)
 check("folio: cuenta otros certificados", C.excesoFolios([linea("Folio QCS 7002 · CUARENTENA", 400)], [linea("Folio QCS 7002 · CUARENTENA", 401)], folios) !== null)
 check("folio: no confunde números parecidos", C.excesoFolios([linea("Folio QCS 700 · CUARENTENA", 9000)], [linea("Folio QCS 7002 · x", 800)], folios) === null)
+const movimientos = [{ folio: 7002, cantidad: 800, destino: "CUARENTENA" }, { folio: 7002, cantidad: 800, destino: "DESTRUCCION" }]
+check("folio: cuarentena y destrucción no se suman", C.excesoFolios([linea("Folio QCS 7002 · x", 801)], [], movimientos) !== null && C.excesoFolios([linea("Folio QCS 7002 · x", 800)], [], movimientos) === null)
+check("folio: misma bodega sí se suma", C.excesoFolios([linea("Folio QCS 7002 · x", 700)], [], [{ folio: 7002, cantidad: 400, destino: "CUARENTENA" }, { folio: 7002, cantidad: 300, destino: "CUARENTENA" }]) === null)
 
 console.log(`\n${ok} OK, ${fallas} fallas`)
 process.exit(fallas ? 1 : 0)

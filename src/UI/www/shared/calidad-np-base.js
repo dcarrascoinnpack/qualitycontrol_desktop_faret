@@ -577,7 +577,10 @@ window.CalidadNp = (function () {
         for (const f of [...new Set(lineas.map(folioDeLinea).filter(Boolean))]) {
             const delFolio = (folios || []).filter(x => String(x.folio) === f)
             if (!delFolio.length) continue
-            const disponible = delFolio.reduce((a, x) => a + (Number(x.cantidad) || 0), 0)
+            // Se suma por bodega de destino y se toma la mayor: lo que pasa de cuarentena a destrucción no vale doble.
+            const porDestino = {}
+            for (const x of delFolio) { const d = String(x.destino || "").trim().toUpperCase(); porDestino[d] = (porDestino[d] || 0) + (Number(x.cantidad) || 0) }
+            const disponible = Math.max(...Object.values(porDestino))
             const aqui = sumar(lineas, f)
             const enOtros = sumar(otras || [], f)
             if (aqui + enOtros > disponible) return `El folio QCS ${f} tiene ${num(disponible)} unidades: este certificado pide ${num(aqui)}${enOtros ? ` y otros certificados vigentes ya incluyen ${num(enOtros)}` : ""}.`
