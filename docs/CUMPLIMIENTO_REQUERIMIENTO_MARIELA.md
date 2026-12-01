@@ -79,7 +79,7 @@ Nada está aceptado todavía por Calidad. El escritorio 1.8.41 no está publicad
 | Regresión: Artículos NV / Laboratorio muestras (3 guiones) | 21/21 · 48/48 |
 | Compuerta web (`release-web.ps1`: Java, contrato 344/344, puente, paridad 0 críticos y 4 advertencias) | Aprobada |
 
-- `test_inicio_faret.js` falla (7 de 17): está desactualizado desde antes (prueba del 13-11, controlador del 18-11, ninguno
+- `test_inicio_faret.js` falla 10 de 17 (pasan 7): está desactualizado desde antes (prueba del 13-11, controlador del 18-11, ninguno
   tocado).
 - apisapfaret necesita `appsettings.json`, que no está en git ni en ese worktree: sin él fallan 271. Para la prueba se
   usó la plantilla `appsettings.Example.json` en una copia temporal.
@@ -96,7 +96,7 @@ Nada está aceptado todavía por Calidad. El escritorio 1.8.41 no está publicad
 - Documentos impresos: V11 revisado visualmente (secciones 1–10, correlativo, ejecución y aprobaciones); informe de
   cierre revisado por contenido. La impresión del sistema no se probó.
 - Trazabilidad: 23 documentos, ZIP con índice y faltantes, informe guardado, V05 y Excel.
-- Regresión de pantallas: 22 de INNPACK y 20 de FARET abiertas. FARET sin errores de JavaScript, **sin datos** (el
+- Regresión de pantallas: 23 de INNPACK y 19 de FARET abiertas. FARET sin errores de JavaScript, **sin datos** (el
   entorno no tiene sus API ni permite iniciar sesión FARET). INNPACK: Producto terminado muestra error de filtros porque
   la base de pruebas no tiene `parametros_control_visual.empresa` (código del 23-11, sin cambios); al cambiar muy rápido
   de módulo aparecen errores de consola anteriores (no se reprodujeron navegando con pausa).
