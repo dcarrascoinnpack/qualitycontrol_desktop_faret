@@ -53,7 +53,7 @@
             <thead>
               <tr>
                 <th>Proceso</th><th>Fecha</th><th>Máquina</th><th>Entrada (estimada)</th><th>Procesado (FPS)</th><th>Unid. equivalentes</th>
-                <th>Salida conforme</th><th>Merma confirmada</th><th>Merma estimada</th><th>Material retenido</th><th>En reproceso</th>
+                <th>Salida conforme</th><th>Merma confirmada</th><th>Merma estimada</th><th>Material retenido</th><th>En reproceso</th><th>Saldo en proceso</th>
                 <th>Diferencia por conciliar</th><th>Estado del registro</th><th></th>
               </tr>
             </thead>
@@ -102,6 +102,7 @@
         <div class="module-header" style="margin-bottom:8px;">
           <div class="module-title" style="font-size:16px;">Registros de merma</div>
           <div class="module-actions">
+            <button class="btn-secondary" id="btnBmConciliar">Conciliar diferencias</button>
             <button class="btn-secondary" id="btnBmExcelMermas">Exportar resumen</button>
             <button class="btn-primary" id="btnBmNuevaMerma2" data-requiere-editar>Nueva merma</button>
           </div>

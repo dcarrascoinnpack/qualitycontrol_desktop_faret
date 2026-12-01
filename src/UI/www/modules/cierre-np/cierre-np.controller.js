@@ -101,6 +101,7 @@ if (!window.CierreNpController) {
         else if (id === "btnCnSugeridas") { this.sugeridas(); this.renderTodo() }
         else if (id === "btnCnAgregar") this.agregarLinea()
         else if (id === "btnCnArea") this.guardarArea()
+        else if (id === "btnCnPaletizado") this.usarPaletizado()
         else if (id === "btnCnGuardar") this.guardar("BORRADOR")
         else if (id === "btnCnCerrar") this.guardar("CERRADO")
         else if (id === "btnCnPdf") this.pdf()
@@ -220,6 +221,19 @@ if (!window.CierreNpController) {
       C.barraNp(this.$("cnResultado"), "cierre-np", () => ({ np: this._carga?.np, item: this.item() }), () => this.confirmarSalida())
     }
 
+    // Copia la cifra de Paletizado como ingreso manual para no digitarla: la persona sigue siendo responsable de confirmarla.
+    usarPaletizado() {
+      const unidades = C.paletizadoItem(this._carga, this.itemObj())
+      if (unidades === null) return
+      this.$("cnOrigen").value = "MANUAL"
+      this.$("cnManualCant").value = unidades
+      const nota = `Cantidad fabricada tomada de Paletizado: ${C.num(unidades)} unidades en ${C.paletizadoNp(this._carga).pallets.length} pallet(s), consulta ${C.fechaHora(this._carga.consultadoEn)}.`
+      const obs = String(this.$("cnObs").value || "").split("\n").filter(l => l && !l.startsWith("Cantidad fabricada tomada de Paletizado:"))
+      this.$("cnObs").value = [...obs, nota].join("\n")
+      this.actualizarOrigen()
+      this.renderTodo(false)
+    }
+
     actualizarOrigen() {
       const man = this.$("cnOrigen").value === "MANUAL"
       this.$("cnManualBox").style.display = man ? "" : "none"
@@ -264,6 +278,7 @@ if (!window.CierreNpController) {
       return [
         ["Solicitado", it.solicitado ?? null, "Nota de venta SAP"],
         ["Fabricado según origen elegido", this.fabricadaSegun(this.$("cnOrigen").value), "Depende del origen seleccionado; liberado no es lo mismo que fabricado"],
+        ["Paletizado registrado", C.paletizadoItem(this._carga, it), C.notaPaletizado(this._carga)],
         ["Liberado a Productos Terminados", sinFolios ? null : it.liberadoPt ?? null, "Folios de liberación QCS"],
         ["Ingresado a bodega", C.ingresadoItem(this._carga, it), "Entradas SAP con la NP (por código de producto)"],
         ["Despachado neto", it.despachado ?? null, C.reglaDespachoAnterior([it]) ? "NO VALIDADO. " + C.AVISO_REGLA_ANTERIOR : "SAP: guías y facturas directas, menos devoluciones y reingresos por nota de crédito"],
@@ -408,6 +423,8 @@ if (!window.CierreNpController) {
       this.$("cnDatos").innerHTML = `Cliente: <b>${C.esc(C.txt(o?.Cliente))}</b> · NP: <b>${C.esc(this._carga.np)}</b> · Producto: <b>${C.esc(C.txt(it?.descripcion))}</b> (${C.esc(C.txt(it?.itemCode))})${this._errorCierre ? ` · <span style="color:#b91c1c;">Cierres previos no disponibles: ${C.esc(this._errorCierre)}</span>` : ""}`
       this.renderMovimientos(it)
       this.renderEtapas()
+      const btnPal = this.$("btnCnPaletizado")
+      if (btnPal) btnPal.style.display = C.puedeEditar("cierre-np") && C.paletizadoItem(this._carga, it) !== null ? "" : "none"
       const c = this.calculo()
       this.$("cnSolicitada").textContent = C.num(c.solicitada)
       this.$("cnFabricada").textContent = c.fabricada === null ? "PENDIENTE DE CONFIRMACIÓN" : C.num(c.fabricada)

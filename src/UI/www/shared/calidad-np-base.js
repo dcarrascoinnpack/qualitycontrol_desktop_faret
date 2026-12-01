@@ -81,7 +81,9 @@ window.CalidadNp = (function () {
         if (data) await completarDespachoSap(data)
         const npReal = data ? String(data.np) : String(np)
         if (npReal !== String(np)) factores = await send("trazabilidad.factor.list", { np: npReal })
+        const paletizado = data ? await send("trazabilidad.paletizado.list", { np: npReal }) : { ok: false }
         return {
+            paletizado: paletizado.ok && Array.isArray(paletizado.data) ? paletizado.data : null,
             np: npReal,
             npIngresada: String(np),
             resolucion,
@@ -91,6 +93,43 @@ window.CalidadNp = (function () {
             factoresError: factores.ok ? null : factores.error,
             consultadoEn: new Date()
         }
+    }
+
+    // Unidades registradas en Paletizado. Solo cuentan los pallets cuya NV INNPACK es la NP (una coincidencia solo por NP de
+    // cliente puede ser de otra orden). Paletizado copia el código de producto de la última etiqueta del mismo tipo, no del
+    // pallet leído: solo se atribuyen a un ítem cuando la NP tiene uno. null = fuente no disponible o sin pallets (nunca 0).
+    function paletizadoNp(carga) {
+        if (!Array.isArray(carga?.paletizado)) return null
+        const vistos = new Set()
+        const pallets = []
+        let sinVinculo = 0
+        for (const p of carga.paletizado) {
+            if (String(p.notaVentaInnpack ?? "").trim() !== String(carga.np)) { sinVinculo++; continue }
+            if (p.idPalet && vistos.has(p.idPalet)) continue
+            vistos.add(p.idPalet)
+            pallets.push(p)
+        }
+        const fechas = pallets.map(p => p.fecha).filter(Boolean).sort()
+        return {
+            pallets, sinVinculo,
+            unidades: pallets.length ? pallets.reduce((a, p) => a + Number(p.cantidad || 0), 0) : null,
+            desde: fechas[0] || null, hasta: fechas[fechas.length - 1] || null,
+            porItem: (carga.data?.items || []).length === 1
+        }
+    }
+
+    const paletizadoItem = (carga, it) => {
+        const p = paletizadoNp(carga)
+        return it && p?.porItem ? p.unidades : null
+    }
+
+    function notaPaletizado(carga) {
+        const p = paletizadoNp(carga)
+        if (!p) return "Paletizado no disponible (no equivale a sin pallets)"
+        const aparte = p.sinVinculo ? ` ${p.sinVinculo} pallet(s) coinciden solo por NP de cliente y no se suman.` : ""
+        if (p.unidades === null) return "Sin pallets registrados con esta NV (no equivale a cero fabricado)." + aparte
+        if (!p.porItem) return `La NP tiene varios ítems: ${num(p.unidades)} unidades en ${p.pallets.length} pallet(s) de toda la NP, sin atribuir a un ítem.` + aparte
+        return `${p.pallets.length} pallet(s) con la NV de la NP. Puede estar incompleto si no se registraron todos los pallets.` + aparte
     }
 
     // Mismo número de ítem con códigos distintos: mermas, cierre, certificado y factor se guardan solo por número,
@@ -208,6 +247,20 @@ window.CalidadNp = (function () {
         for (const etapa of ETAPAS.filter(e => !["Calidad", "Despacho"].includes(e))) {
             const ps = procs.filter(p => etapaDe(`${p.NombreCarpeta || ""} ${p.NombreProceso || ""} ${p.Categoria || ""}`) === etapa)
             const mermasSolas = mermasAct.some(m => etapaDe(m.proceso) === etapa)
+            // Paletizado no es un proceso de FPS: su fila sale de los pallets registrados. Es informativa: puede estar
+            // incompleta, así que no calcula diferencia ni entra en la cadena de entradas.
+            const pal = etapa === "Paletizado" && !ps.length ? paletizadoNp(carga) : null
+            if (pal?.unidades && it && pal.porItem) {
+                const m = mermaEtapa(etapa, "UNIDADES")
+                filas.push({
+                    etapa, base: "UNIDADES", fechaDesde: pal.desde, fechaHasta: pal.hasta, maquinas: "", entrada: null, procesado: null,
+                    equivalentes: null, salidaConforme: pal.unidades, mermaConfirmada: m.conf, mermaEstimada: m.est,
+                    mermaConfirmadaSinConvertir: m.confOtras, mermaEstimadaSinConvertir: m.estOtras, retenido: null, reproceso: null,
+                    diferencia: null, corridas: [], pallets: pal.pallets, mermasEtapa: mermasAct.filter(x => etapaDe(x.proceso) === etapa),
+                    estado: `Registrado en Paletizado (${pal.pallets.length} pallets): referencia, no se compara`
+                })
+                continue
+            }
             if (!ps.length && !mermasSolas) continue
             const base = BASE_PLIEGOS.has(etapa) ? "PLIEGOS" : BASE_UNIDADES.has(etapa) ? "UNIDADES" : null
             const ids = new Set(ps.map(p => String(p.IdProceso)))
@@ -445,6 +498,7 @@ window.CalidadNp = (function () {
             solicitado: it.solicitado, liberadoPt: it.liberadoPt, despachado: it.despachado, devuelto: it.devuelto,
             foliosLiberacion: it.foliosLiberacion, documentosDespacho: it.documentosDespacho,
             ingresadoBodega: ingresadoItem(carga, it),
+            paletizado: paletizadoItem(carga, it),
             stockSap: inventarioItem(carga, it)?.stock ?? null,
             ultimaLiberacion: it.ultimaLiberacion ?? null, ultimoDespacho: it.ultimoDespacho ?? null,
             // De dónde salió la cifra de despacho que se está respaldando.
@@ -474,9 +528,10 @@ window.CalidadNp = (function () {
             if (antes === null || antes === undefined || ahora === null || ahora === undefined) return
             if (Number(antes) !== Number(ahora)) cambios.push(`${rotulo}: ${num(antes)} → ${num(ahora)}`)
         }
-        it = { ...it, ingresadoBodega: ingresadoItem(carga, it), stockSap: inventarioItem(carga, it)?.stock ?? null }
+        it = { ...it, paletizado: paletizadoItem(carga, it), ingresadoBodega: ingresadoItem(carga, it), stockSap: inventarioItem(carga, it)?.stock ?? null }
         dif("liberadoPt", "Liberado")
         dif("ingresadoBodega", "Ingresado a bodega")
+        dif("paletizado", "Unidades paletizadas")
         dif("despachado", "Despachado")
         dif("stockSap", "Inventario SAP de los lotes de la NP")
         dif("foliosLiberacion", "Folios de liberación")
@@ -510,5 +565,25 @@ window.CalidadNp = (function () {
         return Object.entries(t).map(([u, v]) => `${num(v)} ${u}`).join(" · ") || "0"
     }
 
-    return { irA, tomarContexto, barraNp, destinosNp, AVISO_REGLA_ANTERIOR,reglaDespachoAnterior, completarDespachoSap, ND, ETAPAS, itemAmbiguo, itemSap, inventarioItem, hoyLocal, sumaPorUnidad, esc, num, txt, fecha, fechaHora, send, nivel, puedeEditar, etapaDe, calidadDeNp, cargarNp, evidenciaItem, registrosQcc, ingresadoItem, movimientosPosteriores, factorConfirmado, saldoBodega, balance, hoja, guardarLibro, stamp, modal, leerArchivoBase64, imprimirHtml, usuarioActual }
+    // Folios QCS usados como líneas de un certificado: lo pedido, más lo de otros certificados vigentes, no puede
+    // superar la cantidad del folio. El folio se reconoce por el texto "Folio QCS N" de la línea.
+    function folioDeLinea(l) {
+        const m = /Folio QCS (\d+)\b/.exec(l?.defecto || "")
+        return m && l.unidad !== "PLIEGOS" ? m[1] : null
+    }
+
+    function excesoFolios(lineas, otras, folios) {
+        const sumar = (arr, f) => arr.filter(l => folioDeLinea(l) === f).reduce((a, l) => a + (Number(l.cantidad) || 0), 0)
+        for (const f of [...new Set(lineas.map(folioDeLinea).filter(Boolean))]) {
+            const delFolio = (folios || []).filter(x => String(x.folio) === f)
+            if (!delFolio.length) continue
+            const disponible = delFolio.reduce((a, x) => a + (Number(x.cantidad) || 0), 0)
+            const aqui = sumar(lineas, f)
+            const enOtros = sumar(otras || [], f)
+            if (aqui + enOtros > disponible) return `El folio QCS ${f} tiene ${num(disponible)} unidades: este certificado pide ${num(aqui)}${enOtros ? ` y otros certificados vigentes ya incluyen ${num(enOtros)}` : ""}.`
+        }
+        return null
+    }
+
+    return { excesoFolios, irA, tomarContexto, barraNp, destinosNp, AVISO_REGLA_ANTERIOR,reglaDespachoAnterior, completarDespachoSap, ND, ETAPAS, itemAmbiguo, itemSap, inventarioItem, hoyLocal, sumaPorUnidad, esc, num, txt, fecha, fechaHora, send, nivel, puedeEditar, etapaDe, calidadDeNp, cargarNp, evidenciaItem, registrosQcc, ingresadoItem, movimientosPosteriores, factorConfirmado, paletizadoNp, paletizadoItem, notaPaletizado, saldoBodega, balance, hoja, guardarLibro, stamp, modal, leerArchivoBase64, imprimirHtml, usuarioActual }
 })()

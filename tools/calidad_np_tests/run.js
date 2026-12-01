@@ -537,6 +537,30 @@ async function pruebaNavegacion() {
     check("ficha: fps-api sin el campo queda No disponible", estado() === C.ND, estado())
 }
 pruebaDefectos().then(pruebaDespachoSap).then(pruebaNavegacion).catch(err => { fallas++; console.log("FALLA: defectos", err.message) }).then(() => {
+// Paletizado: solo pallets con la NV de la NP, sin repetidos; por ítem únicamente si la NP tiene uno.
+const pal = (id, nv, cantidad) => ({ idPalet: id, notaVentaInnpack: nv, cantidad, fecha: "2026-10-02T10:00:00" })
+const conPal = (c, filas) => ({ ...c, paletizado: filas })
+const uno = conPal(carga([item(1)], [proc(3, "PEGADO")], [ses(3, 139000)]), [pal("A", "1", 5000), pal("A", "1", 5000), pal("B", "1", 4000), pal("C", "", 900), pal("D", "77", 100)])
+check("paletizado: suma solo la NV de la NP sin repetidos", C.paletizadoItem(uno, uno.data.items[0]) === 9000 && C.paletizadoNp(uno).sinVinculo === 2, C.paletizadoNp(uno))
+check("paletizado: fuente caída no es 0", C.paletizadoItem(conPal(simple, null), simple.data.items[0]) === null && C.notaPaletizado(conPal(simple, null)).includes("no disponible"))
+check("paletizado: sin pallets no es 0", C.paletizadoItem(conPal(simple, []), simple.data.items[0]) === null)
+const dosItems = conPal(carga([item(1), item(2)], [], []), [pal("A", "1", 5000)])
+check("paletizado: varios ítems no se atribuye", C.paletizadoItem(dosItems, dosItems.data.items[0]) === null && C.paletizadoNp(dosItems).unidades === 5000)
+check("paletizado: sin fila de balance con varios ítems", !fila(C.balance({ carga: dosItems, item: 1, mermas: [] }), "Paletizado"))
+b = C.balance({ carga: uno, item: 1, mermas: [] })
+check("paletizado: fila informativa sin diferencia", fila(b, "Paletizado")?.salidaConforme === 9000 && fila(b, "Paletizado").diferencia === null && fila(b, "Paletizado").procesado === null)
+check("paletizado: no altera la entrada de Calidad", fila(b, "Calidad").entrada === 139000)
+const evPal = JSON.stringify(C.evidenciaItem(uno, uno.data.items[0], {}))
+check("paletizado: un cambio posterior al cierre se informa", C.movimientosPosteriores(evPal, uno.data.items[0], conPal(uno, [...uno.paletizado, pal("E", "1", 10)])).some(x => x.startsWith("Unidades paletizadas")))
+
+// Folios QCS como líneas de certificado: no superar la cantidad del folio, contando otros certificados vigentes.
+const folios = [{ folio: 7002, cantidad: 800 }]
+const linea = (defecto, cantidad, unidad = "UNIDADES") => ({ defecto, cantidad, unidad })
+check("folio: dentro de la cantidad", C.excesoFolios([linea("Folio QCS 7002 · CUARENTENA", 800)], [], folios) === null)
+check("folio: varias líneas no la superan", C.excesoFolios([linea("Folio QCS 7002 · CUARENTENA", 500), linea("Folio QCS 7002 · tono", 301)], [], folios) !== null)
+check("folio: cuenta otros certificados", C.excesoFolios([linea("Folio QCS 7002 · CUARENTENA", 400)], [linea("Folio QCS 7002 · CUARENTENA", 401)], folios) !== null)
+check("folio: no confunde números parecidos", C.excesoFolios([linea("Folio QCS 700 · CUARENTENA", 9000)], [linea("Folio QCS 7002 · x", 800)], folios) === null)
+
 console.log(`\n${ok} OK, ${fallas} fallas`)
 process.exit(fallas ? 1 : 0)
 })

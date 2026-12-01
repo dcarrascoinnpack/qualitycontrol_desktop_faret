@@ -94,6 +94,7 @@ if (!window.BalanceMermasController) {
         else if (id === "btnBmPdfBalance") this.pdfBalance()
         else if (id === "btnBmVerCalidad" && this._carga) C.irA("trazabilidad", { np: this._carga.np, item: this.item(), tab: "calidad" })
         else if (id === "btnBmExcelMermas") this.exportarMermas()
+        else if (id === "btnBmConciliar" || e.target.closest?.("[data-bm-conciliar]")) this.conciliar()
         else if (id === "btnBmNuevaMerma" || id === "btnBmNuevaMerma2") this.modalMerma()
         const det = e.target.closest?.("[data-bm-detalle]")
         if (det) this.verDetalle(det.dataset.bmDetalle)
@@ -223,9 +224,20 @@ if (!window.BalanceMermasController) {
         return `<tr>
           <td><b>${C.esc(f.etapa)}</b>${unidad}</td><td>${rango}</td><td>${C.esc(C.txt(f.maquinas))}</td><td>${celda(f.entrada)}</td><td>${celda(f.procesado)}</td>
           <td>${celda(f.equivalentes)}</td><td>${celda(f.salidaConforme)}</td><td>${C.esc(this.mermaTexto(f.mermaConfirmada, f.mermaConfirmadaSinConvertir))}</td><td>${C.esc(this.mermaTexto(f.mermaEstimada, f.mermaEstimadaSinConvertir))}</td>
-          <td>${celda(f.retenido)}</td><td><span class="subtitle">${ND}</span></td><td>${dif}</td><td>${C.esc(f.estado)}</td>
-          <td style="white-space:nowrap;"><button class="btn-secondary" style="padding:2px 8px;" data-bm-detalle="${C.esc(f.etapa)}">Ver detalle</button> ${f.etapa !== "Despacho" ? `<button class="btn-secondary" style="padding:2px 8px;" data-bm-registrar="${C.esc(f.etapa)}" data-requiere-editar>Registrar merma</button>` : ""}</td></tr>`
-      }).join("") : `<tr><td colspan="14" style="text-align:center;">Sin datos de procesos para esta NP</td></tr>`
+          <td>${celda(f.retenido)}</td><td><span class="subtitle">${ND}</span></td><td><span class="subtitle">${ND}</span></td><td>${dif}</td><td>${C.esc(f.estado)}</td>
+          <td style="white-space:nowrap;"><button class="btn-secondary" style="padding:2px 8px;" data-bm-detalle="${C.esc(f.etapa)}">Ver detalle</button> ${f.etapa !== "Despacho" ? `<button class="btn-secondary" style="padding:2px 8px;" data-bm-registrar="${C.esc(f.etapa)}" data-requiere-editar>Registrar merma</button>` : ""}${f.diferencia > 0 && !f.diferenciaEsPendienteDespacho && this.puedeConciliar() ? ` <button class="btn-secondary" style="padding:2px 8px;" data-bm-conciliar>Conciliar diferencia</button>` : ""}</td></tr>`
+      }).join("") : `<tr><td colspan="15" style="text-align:center;">Sin datos de procesos para esta NP</td></tr>`
+    }
+
+    // Conciliar es justificar la diferencia con sus respaldos (05.05): se hace en Cierre de NP con la misma NP e ítem.
+    puedeConciliar() {
+      return window.CalidadNp.destinosNp("balance-mermas").some(d => d.modulo === "cierre-np")
+    }
+
+    conciliar() {
+      if (!this._carga) return
+      if (!this.puedeConciliar()) { alert("No tienes acceso a Cierre de NP, donde se justifica la diferencia."); return }
+      window.CalidadNp.irA("cierre-np", { np: this._carga.np, item: this.item() })
     }
 
     // Una merma en otra unidad (sin factor confirmado) se nombra: la fila no puede decir que es cero.
@@ -253,6 +265,8 @@ if (!window.BalanceMermasController) {
         return { titulo: "Documentos SAP de las líneas del ítem (no todos suman al despachado)", columnas: ["Tipo", "Número", "Fecha", "Cantidad", "Efecto"],
           filas: docs && docs.map(x => [x.Tipo, x.DocNum, C.txt(x.DocDate), C.num(Number(x.Cantidad)), this.efectoDocumento(x)]), mermas: [] }
       }
+      if (f.pallets) return { titulo: "Pallets de Paletizado con la NV de la NP (referencia: pueden no estar todos registrados)", columnas: ["Pallet", "Fecha", "Planta", "Taller", "Tipo", "Unidades"],
+        filas: f.pallets.map(p => [p.idPalet, C.fechaHora(p.fecha), C.txt(p.planta), C.txt(p.taller), C.txt(p.tipo), C.num(Number(p.cantidad))]), mermas: this._sinMermas ? null : f.mermasEtapa || [] }
       return { titulo: "Corridas válidas de FPS que suman en la etapa", columnas: ["Inicio", "Término", "Máquina", "Operador", "Cantidad (FPS)", "Corrida"],
         filas: (f.corridas || []).map(s => [C.fechaHora(s.ProductionStartDate || s.SetupStartDate), s.ProductionEndDate ? C.fechaHora(s.ProductionEndDate) : "Abierta", C.txt(s.Maquina), C.txt(s.Operador), C.num(s.ProductionQuantity), s.RecordKey]),
         mermas: this._sinMermas ? null : f.mermasEtapa || [] }
@@ -278,14 +292,14 @@ if (!window.BalanceMermasController) {
       if (!b) return
       const e = C.esc
       const v = x => (x === null || x === undefined ? ND : C.num(x))
-      const filas = b.filas.map(f => `<tr><td>${e(f.etapa)}</td><td>${f.base ? (f.base === "PLIEGOS" ? "pliegos" : "unid.") : "-"}</td><td>${v(f.entrada)}</td><td>${v(f.procesado)}</td><td>${v(f.salidaConforme)}</td><td>${e(this.mermaTexto(f.mermaConfirmada, f.mermaConfirmadaSinConvertir))}</td><td>${e(this.mermaTexto(f.mermaEstimada, f.mermaEstimadaSinConvertir))}</td><td>${v(f.retenido)}</td><td>${f.diferencia === null || f.diferencia === undefined ? "No calculable" : C.num(f.diferencia) + (f.diferenciaEsPendienteDespacho ? " (pendiente de despacho)" : "")}</td><td>${e(f.estado)}</td></tr>`).join("") || `<tr><td colspan="10">Sin datos de procesos</td></tr>`
+      const filas = b.filas.map(f => `<tr><td>${e(f.etapa)}</td><td>${f.base ? (f.base === "PLIEGOS" ? "pliegos" : "unid.") : "-"}</td><td>${v(f.entrada)}</td><td>${v(f.procesado)}</td><td>${v(f.salidaConforme)}</td><td>${e(this.mermaTexto(f.mermaConfirmada, f.mermaConfirmadaSinConvertir))}</td><td>${e(this.mermaTexto(f.mermaEstimada, f.mermaEstimadaSinConvertir))}</td><td>${v(f.retenido)}</td><td>${ND}</td><td>${ND}</td><td>${f.diferencia === null || f.diferencia === undefined ? "No calculable" : C.num(f.diferencia) + (f.diferenciaEsPendienteDespacho ? " (pendiente de despacho)" : "")}</td><td>${e(f.estado)}</td></tr>`).join("") || `<tr><td colspan="12">Sin datos de procesos</td></tr>`
       const mermas = this.mermasDelItem().filter(m => m.estado !== "ANULADA").map(m => `<tr><td>${e(C.fecha(m.fecha))}</td><td>${e(m.proceso)}</td><td>${e(C.txt(m.defecto))}</td><td>${C.num(Number(m.cantidad))} ${e(String(m.unidad).toLowerCase())}</td><td>${e(m.metodo)}</td><td>${e(m.estado)}</td></tr>`).join("") || `<tr><td colspan="6">${this._sinMermas ? "Mermas no disponibles: no se pudieron consultar" : "Sin mermas registradas (no equivale a merma cero)"}</td></tr>`
       C.imprimirHtml(`<!doctype html><html><head><meta charset="utf-8"><title>Balance NP ${e(this._carga.np)}</title><style>
         @page{size:landscape}body{font-family:Arial,sans-serif;font-size:10px;margin:14px;color:#111}h1{font-size:16px;margin:0}h2{font-size:12px;margin:12px 0 4px}
         table{width:100%;border-collapse:collapse}th,td{border:1px solid #94a3b8;padding:3px 4px;text-align:left}th{background:#e2e8f0}</style></head><body>
         <h1>INNPACK — BALANCE PROVISIONAL de materiales · NP ${e(this._carga.np)} · ítem ${e(b.item ?? "-")}</h1>
         <p>Emitido: ${e(new Date().toLocaleString("es-CL"))} · ${e(C.usuarioActual())}. Una diferencia por conciliar no es merma ni destrucción.</p>
-        <table><thead><tr><th>Etapa</th><th>Unidad</th><th>Entrada (est.)</th><th>Procesado</th><th>Salida conforme</th><th>Merma conf.</th><th>Merma est.</th><th>Retenido</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>
+        <table><thead><tr><th>Etapa</th><th>Unidad</th><th>Entrada (est.)</th><th>Procesado</th><th>Salida conforme</th><th>Merma conf.</th><th>Merma est.</th><th>Retenido</th><th>En reproceso</th><th>Saldo en proceso</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>
         <h2>Mermas registradas</h2><table><thead><tr><th>Fecha</th><th>Proceso</th><th>Defecto</th><th>Cantidad</th><th>Certeza</th><th>Estado</th></tr></thead><tbody>${mermas}</tbody></table>
         <h2>Certificados de destrucción (respaldo, no se restan de las etapas)</h2><table><thead><tr><th>Certificado</th><th>Ítem</th><th>Cantidad</th><th>Motivo</th><th>Estado documental</th><th>Destrucción física</th></tr></thead><tbody>${this.tablaCertificadosHtml()}</tbody></table>
         <h2>Advertencias</h2><ul>${b.advertencias.map(a => `<li>${e(a)}</li>`).join("")}</ul></body></html>`)
@@ -297,8 +311,8 @@ if (!window.BalanceMermasController) {
       const wb = XLSX.utils.book_new()
       const x = v => (v === null || v === undefined ? ND : v)
       C.hoja(wb, "Balance", `Balance PROVISIONAL NP ${this._carga.np} ítem ${b.item ?? "-"} — ${C.fechaHora(new Date())}`,
-        ["Proceso", "Unidad", "Desde", "Hasta", "Máquina", "Entrada (estimada)", "Procesado (FPS)", "Unid. equivalentes", "Salida conforme", "Merma confirmada", "Merma estimada", "Material retenido", "En reproceso", "Diferencia por conciliar", "Estado del registro"],
-        b.filas.map(f => [f.etapa, f.base || "-", C.fecha(f.fechaDesde), C.fecha(f.fechaHasta), f.maquinas, x(f.entrada), x(f.procesado), x(f.equivalentes), x(f.salidaConforme), f.mermaConfirmadaSinConvertir ? this.mermaTexto(f.mermaConfirmada, f.mermaConfirmadaSinConvertir) : x(f.mermaConfirmada), f.mermaEstimadaSinConvertir ? this.mermaTexto(f.mermaEstimada, f.mermaEstimadaSinConvertir) : x(f.mermaEstimada), x(f.retenido), ND, x(f.diferencia), f.estado]))
+        ["Proceso", "Unidad", "Desde", "Hasta", "Máquina", "Entrada (estimada)", "Procesado (FPS)", "Unid. equivalentes", "Salida conforme", "Merma confirmada", "Merma estimada", "Material retenido", "En reproceso", "Saldo en proceso", "Diferencia por conciliar", "Estado del registro"],
+        b.filas.map(f => [f.etapa, f.base || "-", C.fecha(f.fechaDesde), C.fecha(f.fechaHasta), f.maquinas, x(f.entrada), x(f.procesado), x(f.equivalentes), x(f.salidaConforme), f.mermaConfirmadaSinConvertir ? this.mermaTexto(f.mermaConfirmada, f.mermaConfirmadaSinConvertir) : x(f.mermaConfirmada), f.mermaEstimadaSinConvertir ? this.mermaTexto(f.mermaEstimada, f.mermaEstimadaSinConvertir) : x(f.mermaEstimada), x(f.retenido), ND, ND, x(f.diferencia), f.estado]))
       C.hoja(wb, "Certificados", "Certificados de destrucción (no se restan de las etapas)", ["Certificado", "Ítem", "Cantidad", "Motivo", "Estado documental", "Destrucción física"],
         this.certificadosDelItem() ?? [[this.motivoSinCertificados()]])
       C.hoja(wb, "Advertencias", "Advertencias del balance", ["Advertencia"], b.advertencias.map(a => [a]))
@@ -319,6 +333,7 @@ if (!window.BalanceMermasController) {
         tarj("Merma confirmada", suma(act, conf), "contada o medida, separada por unidad") +
         tarj("Merma estimada", suma(act, m => !conf(m)), "estimaciones: no son confirmadas") +
         tarj("Cantidad retenida", cal && cal.retenido !== null ? C.num(cal.retenido) : ND, "cuarentena en QCS") +
+        tarj("Cantidad reprocesada", ND, "ningún sistema consultado la registra") +
         tarj("Diferencia no conciliada", this._balance?.filas.length ? difTotal : ND, "suma de diferencias positivas del balance (provisional)")
       this.$("bmMermasBody").innerHTML = lista.length ? lista.map(m => {
         const acc = []
@@ -330,6 +345,7 @@ if (!window.BalanceMermasController) {
           }
           acc.push(`<button class="btn-secondary" style="padding:2px 8px;" data-bm-merma="anular" data-id="${m.id}" data-requiere-editar>Anular</button>`)
         }
+        if (!window.CalidadNp.nivel || window.CalidadNp.nivel("trazabilidad") !== "SIN_ACCESO") acc.push(`<button class="btn-secondary" style="padding:2px 8px;" data-bm-merma="historial" data-id="${m.id}">Historial</button>`)
         if (m.tieneEvidencia) acc.push(`<button class="btn-secondary" style="padding:2px 8px;" data-bm-merma="evidencia" data-id="${m.id}">Evidencia</button>`)
         const corr = Number(m.cantidadInicial) !== Number(m.cantidad) ? ` <span class="subtitle">(inicial ${C.num(m.cantidadInicial)})</span>` : ""
         const comp = Number(m.comprometidoDestruccion) > 0 ? `<div class="subtitle">${C.num(m.comprometidoDestruccion)} en certificados de destrucción${m.certificados ? ` (${C.esc(m.certificados)})` : ""}${Number(m.destruidoConfirmado) > 0 ? ` · destrucción confirmada ${C.num(m.destruidoConfirmado)}` : ""}</div>` : ""
@@ -342,8 +358,8 @@ if (!window.BalanceMermasController) {
       this.renderAcumulado()
     }
 
-    renderAcumulado() {
-      const por = this.$("bmAgrupar").value
+    acumulado(por) {
+      const C = window.CalidadNp
       const clave = m => ({ proceso: m.proceso, defecto: m.defecto, fecha: m.fecha, maquina: m.maquina, turno: m.turno }[por] || "")
       const g = new Map()
       for (const m of this.mermasDelItem().filter(x => x.estado !== "ANULADA")) {
@@ -355,8 +371,13 @@ if (!window.BalanceMermasController) {
         g.set(k, e)
       }
       const fmt = o => (Object.keys(o).length ? Object.entries(o).map(([u, v]) => `${C.num(v)} ${u === "PLIEGOS" ? "pliegos" : "unid."}`).join(" + ") : "-")
-      this.$("bmAcumBody").innerHTML = g.size
-        ? [...g.entries()].sort().map(([k, e]) => `<tr><td>${C.esc(por === "fecha" && k !== "-" ? C.fecha(k) : k)}</td><td>${fmt(e.conf)}</td><td>${fmt(e.est)}</td><td>${e.n}</td></tr>`).join("")
+      return [...g.entries()].sort().map(([k, e]) => [por === "fecha" && k !== "-" ? C.fecha(k) : k, fmt(e.conf), fmt(e.est), e.n])
+    }
+
+    renderAcumulado() {
+      const filas = this.acumulado(this.$("bmAgrupar").value)
+      this.$("bmAcumBody").innerHTML = filas.length
+        ? filas.map(f => `<tr>${f.map(v => `<td>${C.esc(v)}</td>`).join("")}</tr>`).join("")
         : `<tr><td colspan="4" style="text-align:center;">${this._sinMermas ? ND : "Sin mermas"}</td></tr>`
     }
 
@@ -367,6 +388,8 @@ if (!window.BalanceMermasController) {
       C.hoja(wb, "Mermas", `Mermas NP ${this._carga.np} — ${C.fechaHora(new Date())}`,
         ["Id", "Ítem", "Fecha", "Proceso", "Máquina", "Turno", "Corrida", "Defecto", "Inspección vinculada", "Cantidad", "Cantidad inicial", "Unidad", "Pallet", "Método", "Estado", "Motivo anulación", "Registró", "Fecha registro", "Código SAP", "En certificados de destrucción", "Certificados", "Destrucción confirmada"],
         this._mermas.map(m => [m.id, m.item ?? "-", C.fecha(m.fecha), m.proceso, C.txt(m.maquina), C.txt(m.turno), C.txt(m.corrida), C.txt(m.defecto), C.txt(m.defectoOrigen), m.cantidad, m.cantidadInicial, m.unidad, C.txt(m.pallet), m.metodo, m.estado, C.txt(m.motivoAnulacion), m.creadoPor, C.fechaHora(m.fechaCreacion), C.txt(m.itemCode), m.comprometidoDestruccion ?? ND, C.txt(m.certificados), m.destruidoConfirmado ?? ND]))
+      C.hoja(wb, "Acumulado", "Acumulado sin anuladas: confirmada (contada o medida) y estimada no se suman", ["Agrupado por", "Grupo", "Confirmada", "Estimada", "Registros"],
+        [["proceso", "Proceso"], ["defecto", "Defecto"], ["fecha", "Fecha"], ["maquina", "Máquina"], ["turno", "Turno"]].flatMap(([por, titulo]) => this.acumulado(por).map(f => [titulo, ...f])))
       C.guardarLibro(wb, `Mermas_NP_${this._carga.np}_${C.stamp()}.xlsx`)
     }
 
@@ -378,9 +401,20 @@ if (!window.BalanceMermasController) {
       this.refrescarItem()
     }
 
+    // Cambios auditados de una merma (04.05): quién, cuándo, valor anterior, valor nuevo y justificación.
+    async historialMerma(id) {
+      const r = await C.send("trazabilidad.auditoria.list", { np: this._carga.np })
+      if (!r.ok) { alert(r.error || "No se pudo consultar el historial"); return }
+      const filas = (r.data || []).filter(a => a.entidad === "NP_MERMA" && Number(a.registroId) === id)
+        .map(a => [C.fechaHora(a.fechaHora), a.usuario, a.accion, C.txt(a.valorAnterior), C.txt(a.valorNuevo), C.txt(a.justificacion)])
+      C.modal("bmDetalle", `Historial de la merma #${id}`, `<div class="table-container"><table class="table"><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Antes</th><th>Después</th><th>Justificación</th></tr></thead>
+        <tbody>${filas.map(f => `<tr>${f.map(v => `<td>${C.esc(v)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="6">Sin movimientos en los últimos registros de auditoría de la NP</td></tr>`}</tbody></table></div>`, "", null, 920)
+    }
+
     async accionMerma(accion, id) {
       const m = this._mermas.find(x => x.id === id)
       if (!m) return
+      if (accion === "historial") return this.historialMerma(id)
       if (accion === "evidencia") {
         const r = await C.send("calidadNp.mermas.evidencia", { id })
         if (!r.ok) alert(r.error)

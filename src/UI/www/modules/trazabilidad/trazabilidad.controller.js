@@ -308,17 +308,18 @@ if (!window.TrazabilidadController) {
       const body = document.getElementById("trzPaletizadoBody")
 
       if (!paletizado) {
-        body.innerHTML = '<tr><td colspan="7" style="text-align:center;">Paletizado no disponible: no se pudo consultar (no equivale a sin registros)</td></tr>'
+        body.innerHTML = '<tr><td colspan="8" style="text-align:center;">Paletizado no disponible: no se pudo consultar (no equivale a sin registros)</td></tr>'
         return
       }
       if (paletizado.length === 0) {
-        body.innerHTML = '<tr><td colspan="7" style="text-align:center;">Sin registros de paletizado para este NP</td></tr>'
+        body.innerHTML = '<tr><td colspan="8" style="text-align:center;">Sin registros de paletizado para este NP</td></tr>'
         return
       }
 
       body.innerHTML = paletizado.map(p => `
         <tr>
           <td>${this.esc(p.idPalet || "-")}</td>
+          <td>${this.esc(p.notaVentaInnpack || "Vínculo no confirmado")}</td>
           <td>${p.fecha ? new Date(p.fecha).toLocaleString("es-CL") : "-"}</td>
           <td>${this.esc(p.planta || "-")}</td>
           <td>${this.esc(p.taller || "-")}</td>
@@ -374,10 +375,11 @@ if (!window.TrazabilidadController) {
           },
           {
             titulo: "Terminaciones y Paletizado",
-            columnas: ["Código Paletizado", "Fecha", "Planta", "Taller", "Tipo", "Cantidad", "Descripción"],
+            columnas: ["Código Paletizado", "NV INNPACK del pallet", "Fecha", "Planta", "Taller", "Tipo", "Cantidad", "Descripción"],
             filas: paletizado?.length
               ? paletizado.map(p => [
                   p.idPalet || "-",
+                  p.notaVentaInnpack || "Vínculo no confirmado",
                   p.fecha ? new Date(p.fecha).toLocaleString("es-CL") : "-",
                   p.planta || "-",
                   p.taller || "-",
@@ -385,7 +387,7 @@ if (!window.TrazabilidadController) {
                   p.cantidad ?? "-",
                   p.descripcion || "-",
                 ])
-              : [[paletizado ? "Sin registros de paletizado para este NP" : "Paletizado no disponible: no se pudo consultar", "", "", "", "", "", ""]],
+              : [[paletizado ? "Sin registros de paletizado para este NP" : "Paletizado no disponible: no se pudo consultar", "", "", "", "", "", "", ""]],
           },
         ],
       })
@@ -1228,7 +1230,7 @@ if (!window.TrazabilidadController) {
           <td>${this.esc(p.operadores.join(", ") || "-")}</td>
           <td>${this.esc(this.txt(p.desde))}</td>
           <td>${this.esc(this.txt(p.hasta))}</td>
-          <td>${p.enCurso ? "En curso" : (p.sesiones ? "Registrado" : "Sin corridas")}${p.valoresNoNumericos ? " · pallets con texto no numérico" : ""}</td>
+          <td>${p.enCurso ? "En curso" : (p.sesiones ? "Registrado" : "REGISTRO NO DISPONIBLE (sin corridas)")}${p.valoresNoNumericos ? " · pallets con texto no numérico" : ""}</td>
         </tr>`).join("")
     }
 
@@ -1617,7 +1619,7 @@ if (!window.TrazabilidadController) {
         (d.procesos || []).filter(p => !p.idProcesoDuplicado).map(p => [p.OrdenTrabajo, String(p.IdProceso), p.NombreCarpeta, p.NombreProceso, p.Categoria,
           p.NrPl, p.ItemCode, this.xl(p.CantidadTotal), this.xl(p.producido), this.xl(p.setup), this.xl(p.palletVerde), this.xl(p.palletAzul),
           this.xl(p.palletRojo), p.sesiones, p.sesionesExcluidas, p.maquinas.join(", "), p.operadores.join(", "), p.desde, p.hasta,
-          p.enCurso ? "En curso" : (p.sesiones ? "Registrado" : "Sin corridas")]))
+          p.enCurso ? "En curso" : (p.sesiones ? "Registrado" : "REGISTRO NO DISPONIBLE (sin corridas)")]))
 
       this.hoja(wb, "Corridas FPS", `Corridas FPS (una fila por registro de WorkOrderRecords)`,
         ["RecordKey FPS", "Id proceso FPS", "Máquina", "Operador", "Inicio setup", "Inicio producción", "Fin producción", "Setup", "Producido",
@@ -1660,8 +1662,8 @@ if (!window.TrazabilidadController) {
 
       const paletizado = this._ultimaConsulta?.np === t.npIngresada ? this._ultimaConsulta.paletizado : null
       this.hoja(wb, "Paletizado", paletizado ? `Registros de paletizado de la NP ${t.npIngresada}` : `Paletizado: ${ND}`,
-        ["Código paletizado", "Fecha", "Planta", "Taller", "Tipo", "Cantidad", "Descripción"],
-        (paletizado || []).map(p => [p.idPalet, p.fecha, p.planta, p.taller, p.tipo, this.xl(p.cantidad), p.descripcion]))
+        ["Código paletizado", "NV INNPACK del pallet", "Fecha", "Planta", "Taller", "Tipo", "Cantidad", "Descripción"],
+        (paletizado || []).map(p => [p.idPalet, p.notaVentaInnpack || "Vínculo no confirmado", p.fecha, p.planta, p.taller, p.tipo, this.xl(p.cantidad), p.descripcion]))
       const registros = t.calidad?.registros
       this.hoja(wb, "Bobinas", registros?.estado === "OK" ? `Bobinas registradas en los controles de la NP ${t.np}` : `Bobinas: ${registros?.estado === "SIN_PERMISO" ? "sin permiso sobre Registros de control" : ND}`,
         ["Registro de control", "Fecha", "Proceso", "Máquina", "Lote de bobina", "Código", "Descripción", "Observación", "Cruce con consumos SAP"],

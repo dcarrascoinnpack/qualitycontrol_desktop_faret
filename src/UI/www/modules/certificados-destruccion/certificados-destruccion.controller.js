@@ -107,7 +107,8 @@ if (!window.CertificadosDestruccionController) {
       if (this.$("cdFiltroEstado").value) data.estado = this.$("cdFiltroEstado").value
       if (this.$("cdFiltroNp").value.trim()) data.np = this.$("cdFiltroNp").value.trim()
       const r = await C.send("calidadNp.certificados.list", data)
-      this._lista = r.ok ? r.data || [] : []
+      const texto = (this.$("cdFiltroTexto")?.value || "").trim().toLowerCase()
+      this._lista = (r.ok ? r.data || [] : []).filter(x => !texto || [x.correlativo, `#${x.id}`, x.cliente, x.producto].some(v => String(v || "").toLowerCase().includes(texto)))
       this.$("cdEstado").textContent = r.ok ? `${this._lista.length} certificado(s)` : r.error
       this.$("cdBody").innerHTML = this._lista.length ? this._lista.map(x => {
         const acc = [`<button class="btn-secondary" style="padding:2px 8px;" data-cd="ver" data-id="${x.id}">Ver</button>`]
@@ -302,7 +303,7 @@ if (!window.CertificadosDestruccionController) {
       const cuerpo = `
         <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:8px;">
           <div class="form-group" style="margin:0;"><label>NP *</label><input type="text" id="cdfNp" value="${iv("np")}" ${id ? "disabled" : ""}></div>
-          <button class="btn-secondary" id="cdfCargar" type="button" ${id ? "disabled" : ""}>Cargar datos y mermas</button><span id="cdfMsg" class="subtitle"></span>
+          <button class="btn-secondary" id="cdfCargar" type="button" ${id ? "disabled" : ""}>Buscar registros de Calidad</button><span id="cdfMsg" class="subtitle"></span>
         </div>
         <div id="cdfOtros"></div>
         <div id="cdfAntecedentes"></div>
@@ -366,6 +367,15 @@ if (!window.CertificadosDestruccionController) {
         // Saldo disponible = merma activa y no validada como anulada, menos lo ya comprometido en certificados activos.
         this._form.mermas = r.ok ? (r.data || []).filter(m => m.estado !== "ANULADA").map(m => ({ ...m, saldo: Math.max(0, Number(m.cantidad) - Number(m.comprometidoDestruccion || 0)) })).filter(m => m.saldo > 0 || detalle.some(d => d.mermaId === m.id)) : []
         return r
+      }
+      // Registro elegido desde los antecedentes: crea una línea con su referencia y sin cantidad (la indica la persona).
+      this._form.agregarRegistro = (referencia, texto) => {
+        const msg = ov.querySelector("#cdfMsg")
+        const repetida = [...lineasEl.querySelectorAll(".cdl-defecto")].some(x => x.value.includes(referencia))
+        if (repetida) { msg.textContent = `${referencia.replace(/[()]/g, "")} ya está en el detalle.`; return }
+        addLinea({ defecto: texto, unidad: "UNIDADES" })
+        const en = (this._form.otras || []).filter(l => String(l.defecto || "").includes(referencia)).map(l => l.certificado)
+        msg.textContent = en.length ? `Atención: ese registro ya figura en ${[...new Set(en)].join(", ")}. Revisa que no sea la misma destrucción.` : "Línea agregada: indica las unidades a destruir."
       }
       detalle.forEach(addLinea)
       if (id) cargarMermas(c.np).then(() => lineasEl.querySelectorAll(".cdl-merma").forEach((s, k) => { s.innerHTML = mermaOpts(detalle[k]?.mermaId) }))
@@ -465,6 +475,10 @@ if (!window.CertificadosDestruccionController) {
       const r = await C.send("calidadNp.certificados.list", { np })
       if (!r.ok) { el.innerHTML = `<p class="subtitle">No se pudo revisar si la NP ya tiene certificados.</p>`; return }
       const otros = (r.data || []).filter(x => x.id !== propio && x.estado !== "ANULADO" && x.estado !== "RECHAZADO")
+      // Sus líneas permiten avisar si un registro ya está en otro certificado y no superar la cantidad de un folio.
+      const detalles = await Promise.all(otros.map(x => C.send("calidadNp.certificados.get", { id: x.id })))
+      this._form.otras = detalles.flatMap((d, k) => (d.ok ? (d.data?.detalle || []).map(l => ({ ...l, certificado: otros[k].correlativo || "#" + otros[k].id })) : []))
+      this._form.otrasIncompletas = detalles.some(d => !d.ok)
       el.innerHTML = otros.length ? `<div class="card" style="padding:8px 12px;margin-bottom:10px;background:#fef3c7;color:#92400e;"><b>La NP ya tiene ${otros.length} certificado(s) vigente(s). Revisa que no sea la misma destrucción:</b><ul style="margin:2px 0 0 18px;">${otros.map(x => `<li>${C.esc(x.correlativo || "#" + x.id)} · ítem ${C.esc(C.txt(x.item))} · ${C.num(x.cantidadDestruir)} · ${C.esc(ESTADO[x.estado] || x.estado)}</li>`).join("")}</ul></div>` : ""
     }
 
@@ -536,13 +550,29 @@ if (!window.CertificadosDestruccionController) {
       const el = ov.querySelector("#cdfAntecedentes")
       const folios = a.folios === null ? `<div class="subtitle">Folios QCS: ${C.esc(C.ND)}</div>`
         : !a.folios.length ? `<div class="subtitle">QCS no registra folios a cuarentena ni destrucción para el ítem.</div>`
-        : `<div class="subtitle">Folios QCS a cuarentena o destrucción (la cuarentena no es producto destruido):</div><ul style="margin:2px 0 6px 18px;">${a.folios.map(f => `<li>Folio ${C.esc(f.folio)} · ${C.esc(C.txt(f.fecha))} · ${C.esc(f.destino)} · ${C.num(f.cantidad)} unidades · ${C.esc(f.codigo)}</li>`).join("")}</ul>`
+        : `<div class="subtitle">Folios QCS a cuarentena o destrucción (la cuarentena no es producto destruido):</div><ul style="margin:2px 0 6px 18px;">${a.folios.map((f, k) => `<li>Folio ${C.esc(f.folio)} · ${C.esc(C.txt(f.fecha))} · ${C.esc(f.destino)} · ${C.num(f.cantidad)} unidades · ${C.esc(f.codigo)} <button type="button" class="btn-secondary" style="padding:1px 6px;" data-linea="folio" data-k="${k}">Agregar al detalle</button></li>`).join("")}</ul>`
       const nc = a.nc === null ? `<div class="subtitle">No conformidades: no disponibles o sin permiso.</div>`
         : !a.nc.length ? `<div class="subtitle">Sin no conformidades de producto para la NP.</div>`
-        : `<div class="subtitle">No conformidades de la NP (todas sus líneas):</div><ul style="margin:2px 0 6px 18px;">${a.nc.map((x, k) => `<li>NC ${C.esc(x.id)} · ${C.esc(x.defecto || "sin defecto")} · rechazadas ${C.num(x.rechazada)} · ${C.esc(C.txt(x.estado))}
+        : `<div class="subtitle">No conformidades de la NP (todas sus líneas):</div><ul style="margin:2px 0 6px 18px;">${a.nc.map((x, k) => `<li>NC ${C.esc(x.id)} · ${C.esc(x.defecto || "sin defecto")} · rechazadas ${C.num(x.rechazada)} · ${C.esc(C.txt(x.estado))} <button type="button" class="btn-secondary" style="padding:1px 6px;" data-linea="nc" data-k="${k}">Agregar al detalle</button>
             ${x.defecto ? ` <button type="button" class="btn-secondary" style="padding:1px 6px;" data-usar="defecto" data-k="${k}">Usar defecto</button>` : ""}
             ${x.causaRaiz ? ` <button type="button" class="btn-secondary" style="padding:1px 6px;" data-usar="causa" data-k="${k}">Usar causa raíz</button> <i>${C.esc(x.causaRaiz)}</i>` : " · sin causa raíz registrada"}</li>`).join("")}</ul>`
       el.innerHTML = `<div class="card" style="padding:8px 12px;margin-bottom:10px;"><b>Antecedentes registrados en la plataforma</b>${folios}${nc}${this.htmlDefectosInspeccion(a.inspeccion)}</div>`
+      this._form.folios = a.folios || []
+      el.querySelectorAll("[data-linea]").forEach(b => {
+        b.onclick = () => {
+          const k = Number(b.dataset.k)
+          if (b.dataset.linea === "folio") {
+            const f = a.folios[k]
+            return this._form.agregarRegistro?.(`Folio QCS ${f.folio} ·`, `Folio QCS ${f.folio} · ${f.destino}`)
+          }
+          if (b.dataset.linea === "nc") {
+            const x = a.nc[k]
+            return this._form.agregarRegistro?.(`(NC ${x.id})`, `${x.defecto || "No conformidad"} (NC ${x.id})`)
+          }
+          const d = a.inspeccion.items[k]
+          this._form.agregarRegistro?.(`(${d.origen})`, `${d.defecto || "Defecto de inspección"} (${d.origen})`)
+        }
+      })
       el.querySelectorAll("[data-usar]").forEach(b => {
         b.onclick = () => {
           if (b.dataset.usar === "inspeccion") {
@@ -567,7 +597,7 @@ if (!window.CertificadosDestruccionController) {
       ].filter(Boolean).map(t => `<div class="subtitle" style="color:#92400e;">${C.esc(t)}</div>`).join("")
       if (!i.items.length) return `<div class="subtitle">Defectos de inspección: ${caidas.length ? "sin resultados en las fuentes consultadas" : "no hay registros con defecto para la NP y el ítem"}.</div>${avisos}`
       return `<div class="subtitle">Defectos registrados en inspección (referencia, no son cantidades a destruir):</div><ul style="margin:2px 0 6px 18px;max-height:180px;overflow-y:auto;">${i.items.map((d, k) => `<li>${C.esc(d.origen)} · ${C.esc(C.txt(d.fecha))} · ${C.esc(C.txt(d.proceso))} · ${C.esc(C.txt(d.maquina))} · <b>${C.esc(d.defecto === null ? C.ND : d.defecto || "sin defecto marcado")}</b>${d.nota ? ` · ${C.esc(d.nota)}` : ""}
-          ${d.defecto ? ` <button type="button" class="btn-secondary" style="padding:1px 6px;" data-usar="inspeccion" data-k="${k}">Usar defecto</button>` : ""}</li>`).join("")}</ul>${avisos}`
+          ${d.defecto ? ` <button type="button" class="btn-secondary" style="padding:1px 6px;" data-usar="inspeccion" data-k="${k}">Usar defecto</button> <button type="button" class="btn-secondary" style="padding:1px 6px;" data-linea="inspeccion" data-k="${k}">Agregar al detalle</button>` : ""}</li>`).join("")}</ul>${avisos}`
     }
 
     // Agrega al campo sin borrar lo escrito y sin repetir el mismo antecedente. El origen queda en el texto.
@@ -587,6 +617,8 @@ if (!window.CertificadosDestruccionController) {
         defecto: tr.querySelector(".cdl-defecto").value.trim(), cantidad: Number(tr.querySelector(".cdl-cant").value), unidad: tr.querySelector(".cdl-unidad").value
       }))
       if (detalle.some(d => !(d.cantidad > 0))) return "Cada línea del detalle necesita una cantidad mayor que cero"
+      const exceso = C.excesoFolios(detalle, this._form.otras, this._form.folios)
+      if (exceso) return exceso
       const itemNum = o.querySelector("#cdfItem").value
       const itSap = (this._form.carga?.data?.items || []).filter(i => String(i.item) === itemNum)
       // Al editar sin recargar la NP se conserva la línea SAP ya guardada.

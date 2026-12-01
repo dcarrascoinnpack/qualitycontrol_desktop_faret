@@ -134,6 +134,15 @@ namespace QualityControlCenter.Modules.Trazabilidad
                     return estadoB == "OK" ? Ok(resultadoB) : Error(errorB ?? "No se pudo buscar.");
                 }
 
+                // Pallets registrados en Paletizado para la NP (API INNPACK, solo lectura): referencia de unidades terminadas.
+                if (action == "trazabilidad.paletizado.list")
+                {
+                    var npPal = GetString(GetDataElement(data), "np").Trim();
+                    if (!FpsTrazabilidadApiService.NpValido(npPal))
+                        return Error("NP no válida.");
+                    return await Forward(_innpack.GetAsync($"api/trazabilidad/paletizado?np={npPal}"));
+                }
+
                 // Adjuntos (PDF) de guías/facturas/devoluciones/notas de crédito: apisapfaret → Service Layer, solo lectura.
                 if (action == "trazabilidad.noConformidades")
                 {
