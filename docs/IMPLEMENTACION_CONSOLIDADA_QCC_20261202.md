@@ -281,7 +281,7 @@ producción, siguiendo `docs/PILOTO_1.8.41.md`.
 | F | OK | apisapfaret `ff3ea78` = `b52e820` (Insumos, publicado por otra sesión 15:55) + `e82ccf7`; QCW 9 rutas | `C:\API WEB\_backupspifaret_pre_qcc20261202_20261202_160914` |
 | V | OK (usuario, escritorio local contra producción) | consola sin errores; MCC «no configurada» esperado (MccLectura apagada) | |
 | H | PUBLICADO 16:37 | Setup 1.8.41 (commit `4519219`), SHA-256 `C1299C42F77A9255138A4C59A10A600EE96A691BB95101D0876C713C33640922`, 59.141.393 B | `latest.backup-20261202-163728.json` en el share |
-| G | Pendiente (autorización aparte) | QCC Web sigue en 0.11.0 · 1.8.39 | |
+| G | DESPLEGADO 16:56 | QCC Web 0.12.0 · Photino 1.8.41 (`4519219`), web `e36808f`, 350/350; zip SHA-256 `d5679939…f758`; corte ~22 s, línea base IIS/Flutter idéntica, 0 ERROR/WARN (detalle: web `docs/despliegue-iis-desktop.md` §22) | `C:\deploy\qcc-web\backup\pre-0.12.0-20261202-165542`; `99-rollback.ps1 -Fase Version -VolverAVersion qcc-web-0.11.0_photino-1.8.39_efe9b25_web-2ac6289` |
 
 ## 5. Registro
 
