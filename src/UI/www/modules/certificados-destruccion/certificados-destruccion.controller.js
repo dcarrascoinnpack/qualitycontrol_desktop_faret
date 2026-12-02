@@ -344,9 +344,13 @@ if (!window.CertificadosDestruccionController) {
       const mermaOpts = sel => `<option value="">— manual —</option>` + this._form.mermas.map(m => `<option value="${m.id}"${Number(sel) === m.id ? " selected" : ""}>#${m.id} ${C.esc(m.proceso)} · ${C.esc(C.txt(m.defecto))} (saldo ${C.num(m.saldo)})</option>`).join("")
       const addLinea = d => {
         const tr = document.createElement("tr")
+        // La referencia "Folio QCS N" no se edita: es la que controla el tope del folio. Para desvincularla se quita la línea.
+        const ref = C.referenciaFolio(d?.defecto)
+        const resto = ref ? String(d.defecto).replace(ref, "").replace(/^\s*·\s*/, "").trim() : (d?.defecto ?? "")
+        if (ref) tr.dataset.ref = ref
         tr.innerHTML = `<td><select class="cdl-merma">${mermaOpts(d?.mermaId)}</select></td><td><input class="cdl-lote" value="${C.esc(d?.lote ?? "")}" style="width:90px"></td><td><input class="cdl-pallet" value="${C.esc(d?.pallet ?? "")}" style="width:80px"></td>
-          <td><input class="cdl-defecto" value="${C.esc(d?.defecto ?? "")}"></td><td><input type="number" step="any" min="0" class="cdl-cant" value="${d?.cantidad ?? ""}" style="width:100px"></td>
-          <td><select class="cdl-unidad"><option value="UNIDADES"${d?.unidad === "UNIDADES" ? " selected" : ""}>Unidades</option><option value="PLIEGOS"${d?.unidad === "PLIEGOS" ? " selected" : ""}>Pliegos</option></select></td><td><button class="btn-secondary cdl-del" type="button">Quitar</button></td>`
+          <td>${ref ? `<b title="Referencia fija: para quitarla, quita la línea">${C.esc(ref)}</b> · ` : ""}<input class="cdl-defecto" value="${C.esc(resto)}"></td><td><input type="number" step="any" min="0" class="cdl-cant" value="${d?.cantidad ?? ""}" style="width:100px"></td>
+          <td><select class="cdl-unidad"${ref ? " disabled" : ""}><option value="UNIDADES"${d?.unidad === "UNIDADES" || ref ? " selected" : ""}>Unidades</option><option value="PLIEGOS"${d?.unidad === "PLIEGOS" && !ref ? " selected" : ""}>Pliegos</option></select></td><td><button class="btn-secondary cdl-del" type="button">Quitar</button></td>`
         tr.querySelector(".cdl-del").onclick = () => { tr.remove(); sumar() }
         tr.querySelector(".cdl-cant").oninput = sumar
         tr.querySelector(".cdl-merma").onchange = ev => {
@@ -371,7 +375,7 @@ if (!window.CertificadosDestruccionController) {
       // Registro elegido desde los antecedentes: crea una línea con su referencia y sin cantidad (la indica la persona).
       this._form.agregarRegistro = (referencia, texto) => {
         const msg = ov.querySelector("#cdfMsg")
-        const repetida = [...lineasEl.querySelectorAll(".cdl-defecto")].some(x => x.value.includes(referencia))
+        const repetida = [...lineasEl.querySelectorAll("tr")].some(tr => `${tr.dataset.ref || ""} ${tr.querySelector(".cdl-defecto")?.value || ""}`.includes(referencia))
         if (repetida) { msg.textContent = `${referencia.replace(/[()]/g, "")} ya está en el detalle.`; return }
         addLinea({ defecto: texto, unidad: "UNIDADES" })
         const en = (this._form.otras || []).filter(l => String(l.defecto || "").includes(referencia)).map(l => l.certificado)
@@ -614,7 +618,7 @@ if (!window.CertificadosDestruccionController) {
       if (!cantidadDestruir || cantidadDestruir <= 0) return "La cantidad total a destruir debe ser mayor que cero"
       const detalle = [...o.querySelectorAll("#cdfLineas tr")].map(tr => ({
         mermaId: tr.querySelector(".cdl-merma").value ? Number(tr.querySelector(".cdl-merma").value) : null, lote: tr.querySelector(".cdl-lote").value.trim(), pallet: tr.querySelector(".cdl-pallet").value.trim(),
-        defecto: tr.querySelector(".cdl-defecto").value.trim(), cantidad: Number(tr.querySelector(".cdl-cant").value), unidad: tr.querySelector(".cdl-unidad").value
+        defecto: [tr.dataset.ref, tr.querySelector(".cdl-defecto").value.trim()].filter(Boolean).join(" · "), cantidad: Number(tr.querySelector(".cdl-cant").value), unidad: tr.querySelector(".cdl-unidad").value
       }))
       if (detalle.some(d => !(d.cantidad > 0))) return "Cada línea del detalle necesita una cantidad mayor que cero"
       const exceso = C.excesoFolios(detalle, this._form.otras, this._form.folios)

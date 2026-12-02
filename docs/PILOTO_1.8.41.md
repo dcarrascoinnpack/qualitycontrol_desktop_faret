@@ -91,6 +91,8 @@ reserva y una con nota de crédito contra los documentos en SAP.
 | P11 | Abrir un adjunto SAP de guía o factura y, si existe, una evidencia o documento | Abre en Windows | |
 | P12 | "Elegir inspección" de camión | Lista inspecciones reales sin asociar ninguna | |
 | P13 | Escritura (entorno aislado) | Merma con evidencia, cierre, certificado, aprobación, emisión y ejecución | |
+| P14 | Panel documental, área Mantención (solo si TI configuró `MccLectura`): "Consultar" | OT de MCC de las máquinas de la NP en el periodo de sus corridas; sin configurar: "Error de integración", nunca 0 | |
+| P15 | Certificado: agregar un folio QCS al detalle e intentar borrar su referencia | "Folio QCS N" queda fijo; solo se edita el texto que sigue; la unidad no cambia | |
 
 Escrituras ya probadas el 26-11 en navegador con datos ficticios; P13 es la comprobación en la ventana nativa
 (`CANDIDATA_1.8.41.md`, "Validación en Photino").

@@ -258,6 +258,17 @@ const faltan = chk.documentosFaltantes([{ codigo: "LOG-GUIA", vigente: null }, {
 check("checklist: faltantes excluyen lo disponible en origen", faltan.map(r => r.codigo).join() === "PLA-CERT,LOG-GUIA,CAL-CERT", faltan)
 check("checklist: motivo de la falla", chk.motivoFaltante({ codigo: "CAL-CERT", vigente: null }).startsWith("Error de integración"))
 
+// Mantención (MCC): OT del periodo por clase; sin corridas no hay consulta; MCC caído se declara.
+check("mantención: sin consulta sigue pendiente", est("MAN-PREV") === null)
+chk._integral.mantencion = { estado: "OK", data: { ordenes: [{ clase: "PREVENTIVA", materiales: [{ codigo: "L1" }] }, { clase: "SIN_CLASIFICAR", materiales: null }] } }
+check("mantención: preventiva disponible, correctiva pendiente", est("MAN-PREV").estado === "DISPONIBLE" && est("MAN-PREV").tab === "mantencion" && est("MAN-CORR") === null)
+check("mantención: materiales registrados", est("MAN-LUB").estado === "DISPONIBLE" && est("MAN-LUB").detalle.startsWith("1 "))
+chk._integral.mantencion = { estado: "ERROR", error: "x" }
+check("mantención: MCC caído es error de integración", est("MAN-CORR").estado === "ERROR_INTEGRACION")
+chk._integral.mantencion = { estado: "SIN_CORRIDAS" }
+check("mantención: sin corridas sigue pendiente", est("MAN-LUB") === null)
+delete chk._integral.mantencion
+
 chk._sgi = { np: "1", requisitos: [{ id: 1, codigo: "LOG-GUIA", area: "Logística", nombre: "Guías de despacho", vigente: null, totalVersiones: 0 },
     { id: 2, codigo: "PLA-CERT", area: "Control de plagas", nombre: "Certificado", vigente: null, totalVersiones: 0 }] }
 chk.puedeEditar = () => false
@@ -563,6 +574,7 @@ check("folio: no confunde números parecidos", C.excesoFolios([linea("Folio QCS 
 const movimientos = [{ folio: 7002, cantidad: 800, destino: "CUARENTENA" }, { folio: 7002, cantidad: 800, destino: "DESTRUCCION" }]
 check("folio: cuarentena y destrucción no se suman", C.excesoFolios([linea("Folio QCS 7002 · x", 801)], [], movimientos) !== null && C.excesoFolios([linea("Folio QCS 7002 · x", 800)], [], movimientos) === null)
 check("folio: misma bodega sí se suma", C.excesoFolios([linea("Folio QCS 7002 · x", 700)], [], [{ folio: 7002, cantidad: 400, destino: "CUARENTENA" }, { folio: 7002, cantidad: 300, destino: "CUARENTENA" }]) === null)
+check("folio: la referencia se separa del texto editable", C.referenciaFolio("Folio QCS 7002 · CUARENTENA") === "Folio QCS 7002" && C.referenciaFolio("tono (NC 4)") === null && C.referenciaFolio("Folio QCS 70021") === "Folio QCS 70021")
 
 console.log(`\n${ok} OK, ${fallas} fallas`)
 process.exit(fallas ? 1 : 0)

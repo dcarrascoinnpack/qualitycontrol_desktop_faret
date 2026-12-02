@@ -567,6 +567,11 @@ window.CalidadNp = (function () {
 
     // Folios QCS usados como líneas de un certificado: lo pedido, más lo de otros certificados vigentes, no puede
     // superar la cantidad del folio. El folio se reconoce por el texto "Folio QCS N" de la línea.
+    function referenciaFolio(texto) {
+        const m = /Folio QCS \d+\b/i.exec(texto || "")
+        return m ? m[0] : null
+    }
+
     function folioDeLinea(l) {
         const m = /Folio QCS (\d+)\b/.exec(l?.defecto || "")
         return m && l.unidad !== "PLIEGOS" ? m[1] : null
@@ -588,5 +593,5 @@ window.CalidadNp = (function () {
         return null
     }
 
-    return { excesoFolios, irA, tomarContexto, barraNp, destinosNp, AVISO_REGLA_ANTERIOR,reglaDespachoAnterior, completarDespachoSap, ND, ETAPAS, itemAmbiguo, itemSap, inventarioItem, hoyLocal, sumaPorUnidad, esc, num, txt, fecha, fechaHora, send, nivel, puedeEditar, etapaDe, calidadDeNp, cargarNp, evidenciaItem, registrosQcc, ingresadoItem, movimientosPosteriores, factorConfirmado, paletizadoNp, paletizadoItem, notaPaletizado, saldoBodega, balance, hoja, guardarLibro, stamp, modal, leerArchivoBase64, imprimirHtml, usuarioActual }
+    return { excesoFolios, referenciaFolio, irA, tomarContexto, barraNp, destinosNp, AVISO_REGLA_ANTERIOR,reglaDespachoAnterior, completarDespachoSap, ND, ETAPAS, itemAmbiguo, itemSap, inventarioItem, hoyLocal, sumaPorUnidad, esc, num, txt, fecha, fechaHora, send, nivel, puedeEditar, etapaDe, calidadDeNp, cargarNp, evidenciaItem, registrosQcc, ingresadoItem, movimientosPosteriores, factorConfirmado, paletizadoNp, paletizadoItem, notaPaletizado, saldoBodega, balance, hoja, guardarLibro, stamp, modal, leerArchivoBase64, imprimirHtml, usuarioActual }
 })()

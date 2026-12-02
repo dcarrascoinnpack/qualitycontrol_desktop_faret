@@ -143,6 +143,19 @@ namespace QualityControlCenter.Modules.Trazabilidad
                     return await Forward(_innpack.GetAsync($"api/trazabilidad/paletizado?np={npPal}"));
                 }
 
+                // Área MANTENCIÓN: OT de MCC de las máquinas FPS de la NP en el periodo de sus corridas (API INNPACK →
+                // cuenta de lectura de MCC; la credencial vive solo en el servidor).
+                if (action == "trazabilidad.mantencion")
+                {
+                    var dm = GetDataElement(data);
+                    var maquinas = GetString(dm, "maquinas").Trim();
+                    var desde = GetString(dm, "desde").Trim();
+                    var hasta = GetString(dm, "hasta").Trim();
+                    if (!Regex.IsMatch(maquinas, @"^\d{1,9}(,\d{1,9}){0,29}$") || !Regex.IsMatch(desde, @"^\d{4}-\d{2}-\d{2}$") || !Regex.IsMatch(hasta, @"^\d{4}-\d{2}-\d{2}$"))
+                        return Error("Máquinas o periodo no válidos.");
+                    return await Forward(_innpack.GetAsync($"api/trazabilidad-documentos/mantencion?maquinas={maquinas}&desde={desde}&hasta={hasta}"));
+                }
+
                 // Adjuntos (PDF) de guías/facturas/devoluciones/notas de crédito: apisapfaret → Service Layer, solo lectura.
                 if (action == "trazabilidad.noConformidades")
                 {

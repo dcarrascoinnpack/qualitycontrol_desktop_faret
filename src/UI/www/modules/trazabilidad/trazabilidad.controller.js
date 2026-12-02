@@ -463,6 +463,7 @@ if (!window.TrazabilidadController) {
       this.cargarNc(npReal, id)
       this.cargarPallets(npReal, id)
       this.cargarMermasYCertificados(npReal, id)
+      this.cargarMantencion(npReal, id)
       // Fase 1b: factor y documentos SGI (propios de QCC; si la API aún no los expone se muestra el aviso).
       this.cargarPanelSgi(npReal, id)
     }
@@ -640,6 +641,45 @@ if (!window.TrazabilidadController) {
         <tr><td>${l.tipo === "ENTRADA" ? "Entrada de producción" : "Traslado entre bodegas"}</td><td>${this.esc(l.docNum)}</td><td>${this.esc(l.fecha)}</td>
           <td>${this.esc(l.itemCode)}</td><td>${this.esc(l.descripcion)}</td><td>${this.num(l.cantidad)}</td><td>${this.esc(l.bodega)}</td>
           <td style="font-size:12px;">${l.vinculoNv ? "Ítem de la NV" : "Ítem NO está en la NV (no suma)"}${l.tipo === "TRASLADO" ? " · no suma a lo producido" : ""}</td></tr>`).join("")
+    }
+
+    // Área MANTENCIÓN: OT de MCC de las máquinas FPS que fabricaron la NP, creadas en el periodo de sus corridas.
+    // Llega después de la pantalla principal: no la bloquea. Sin corridas no hay máquinas que consultar.
+    async cargarMantencion(np, id) {
+      const ses = (this._integral?.data?.sesiones || []).filter(s => s.IdMaquina != null)
+      const dia = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || "")) ? String(v).slice(0, 10) : null)
+      const dias = ses.flatMap(s => [dia(s.SetupStartDate || s.ProductionStartDate), dia(s.ProductionEndDate)]).filter(Boolean).sort()
+      let mant
+      if (!ses.length || !dias.length) mant = { estado: "SIN_CORRIDAS" }
+      else {
+        const datos = { maquinas: [...new Set(ses.map(s => String(s.IdMaquina)))].slice(0, 30).join(","), desde: dias[0], hasta: dias[dias.length - 1] }
+        try {
+          const res = await window.PhotinoBridge.send({ action: "trazabilidad.mantencion", data: datos })
+          mant = res && res.ok !== false ? { estado: "OK", ...datos, data: res.data } : { estado: "ERROR", error: res?.error || "MCC no disponible" }
+        } catch {
+          mant = { estado: "ERROR", error: "MCC no disponible" }
+        }
+      }
+      if (id !== this._consultaId) return
+      this._integral.mantencion = mant
+      this.refrescarDocumentos(np)
+    }
+
+    verMantencion() {
+      const m = this._integral?.mantencion
+      if (!m || m.estado !== "OK") return alert(m?.estado === "SIN_CORRIDAS" ? "La NP no tiene corridas en FPS: no hay máquinas que consultar en MCC." : `Mantención no disponible: ${m?.error || "sin consultar"}`)
+      const d = m.data || {}
+      const nombres = Object.fromEntries((this._integral.data?.sesiones || []).map(s => [String(s.IdMaquina), s.Maquina]))
+      const mat = o => (o.materiales === null ? "No disponible" : o.materiales.length ? o.materiales.map(x => `${this.txt(x.descripcion)} (${this.txt(x.codigo)}) ${this.num(x.cantidad)} ${this.txt(x.unidad)}`).join(" · ") : "Sin materiales registrados")
+      const filas = (d.ordenes || []).map(o => `<tr><td>${this.esc(o.folio || o.id)}</td><td>${this.esc(o.clase === "SIN_CLASIFICAR" ? `Sin clasificar${o.tipo ? ` (${o.tipo})` : ""}` : o.clase)}</td><td>${this.esc(o.estado)}</td>
+        <td>${this.esc(this.txt(o.activo?.codigo))} ${this.esc(this.txt(o.activo?.descripcion))}</td><td>${this.esc(this.txt(o.creadoEn))}</td><td>${this.esc(this.txt(o.fechaInicio))}</td><td>${this.esc(this.txt(o.fechaFin))}</td>
+        <td>${this.esc(this.txt(o.descripcion))}</td><td style="font-size:12px;">${this.esc(mat(o))}</td></tr>`).join("")
+      const sinMapa = (d.sinEquivalencia || []).map(k => nombres[k] || `FPS ${k}`)
+      window.CalidadNp.modal("trzMantencionModal", `Mantención (MCC) · NP ${this._integral.np}`, `
+        <p class="subtitle">Órdenes de trabajo creadas entre ${this.esc(d.desde)} y ${this.esc(d.hasta)} (periodo de las corridas) en los activos de MCC de las máquinas de la NP: ${this.esc((d.activos || []).map(a => `${nombres[a.maquina] || a.maquina} → ${a.codigo || a.activoId}`).join(", ") || "ninguno")}.
+        ${sinMapa.length ? `<br>Sin equivalencia en MCC: ${this.esc(sinMapa.join(", "))}.` : ""}${d.incompleto ? "<br><b>Resultado parcial:</b> demasiadas OT; se muestran las primeras." : ""}</p>
+        <div style="overflow-x:auto;"><table class="table"><thead><tr><th>OT</th><th>Tipo</th><th>Estado</th><th>Activo</th><th>Creada</th><th>Inicio</th><th>Fin</th><th>Descripción</th><th>Materiales registrados</th></tr></thead>
+        <tbody>${filas || `<tr><td colspan="9">Sin órdenes de trabajo en el periodo</td></tr>`}</tbody></table></div>`, "", null, 1100)
     }
 
     // No conformidades de producto de la NP (API INNPACK). Llega después de la pantalla principal: no la bloquea.
@@ -1888,6 +1928,19 @@ if (!window.TrazabilidadController) {
         case "CAL-INSP": return deQcc([i.calidad?.registros, i.calidad?.productoTerminado], "registro(s) de inspección")
         case "CAL-RECH": return deQcc([i.nc], "no conformidad(es) de producto")
         case "CAL-DEST": return deQcc([i.certificados], "certificado(s) emitido(s)", c => c.estado === "EMITIDO")
+        case "MAN-PREV": case "MAN-CORR": case "MAN-LUB": {
+          const m = i.mantencion
+          if (!m || m.estado === "SIN_CORRIDAS") return null
+          if (m.estado !== "OK") return { estado: "ERROR_INTEGRACION" }
+          const ot = m.data?.ordenes || []
+          if (codigo === "MAN-LUB") {
+            // Materiales registrados en las OT del periodo; cuáles son lubricantes lo confirma Mantención/Mariela.
+            const n = ot.reduce((a, o) => a + (o.materiales?.length || 0), 0)
+            return hallado(n, "MCC", "material(es) registrados en OT del periodo", "mantencion")
+          }
+          const clase = codigo === "MAN-PREV" ? "PREVENTIVA" : "CORRECTIVA"
+          return hallado(ot.filter(o => o.clase === clase).length, "MCC", `OT ${clase.toLowerCase()}(s) en el periodo de las corridas`, "mantencion")
+        }
         case "LOG-GUIA": return deFuente("sapDespachos", documentos("GUIA") && distintos(documentos("GUIA"), x => x.DocNum), "SAP", "guía(s)", "despachos")
         case "LOG-FAC": return deFuente("sapDespachos", documentos("FACTURA") && distintos(documentos("FACTURA"), x => x.DocNum), "SAP", "factura(s)", "despachos")
         default: return null
@@ -2012,7 +2065,8 @@ if (!window.TrazabilidadController) {
       const np = this._sgi.np
       const campo = (lab, html) => `<div class="form-group" style="margin-bottom:8px;"><label>${lab}</label>${html}</div>`
       if (acc === "origen") {
-        this.activarTab(b.getAttribute("data-tab"))
+        if (b.getAttribute("data-tab") === "mantencion") this.verMantencion()
+        else this.activarTab(b.getAttribute("data-tab"))
       } else if (acc === "ver") {
         const r = await this.llamarSgi("trazabilidad.documentos.abrir", { id })
         if (!r.ok) alert(r.error)

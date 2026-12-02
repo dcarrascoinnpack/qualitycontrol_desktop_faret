@@ -33,3 +33,9 @@ indícalo así. Es el único cuestionario pendiente.
 13. ¿Existe una **lista oficial de defectos** para lo que se destruye?
 14. **Guía técnica y molde:** ¿basta lo vigente hoy o necesitas la versión usada al fabricar la NP? ¿Dónde se consulta
     esa versión y la fecha de revisión del molde?
+15. **Mantención:** hoy se muestran las órdenes de trabajo de las máquinas de la NP **creadas** entre la primera y la
+    última corrida. ¿Sirve ese periodo o necesitas también la última mantención **anterior** a la fabricación?
+16. **Lubricantes:** en MCC se ven los materiales registrados en cada OT. ¿Cómo reconoces un lubricante (código SAP,
+    grupo de artículos, nombre)? ¿Basta que la OT tenga materiales registrados?
+17. **Certificado de destrucción:** ¿se puede destruir producto terminado **sin** folio de QCS ni merma registrada
+    (línea manual)? Si no, el sistema puede exigir uno de los dos.

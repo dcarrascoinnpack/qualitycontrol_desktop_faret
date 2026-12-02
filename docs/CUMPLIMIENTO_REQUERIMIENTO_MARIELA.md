@@ -23,9 +23,9 @@ Nada está aceptado todavía por Calidad. El escritorio 1.8.41 no está publicad
 | Checklist SGI y estados (02.07–02.08) | Carga manual con versiones; **hoy:** lo que FPS, SAP, QCS o QCC ya entregan se ve "Disponible en origen" con Consultar y no figura como faltante; Error de integración y Sin permiso | Lista oficial PRO-SGI-TDO-V04 | CDB y fuentes | Por validar / Mariela | Confirmar la lista y qué registros bastan como documento |
 | Sala de tintas y control de plagas | Lotes de tinta SAP; formulación y certificado de plagas por carga manual (el requerimiento lo permite) | — | SAP, manual | Terminado | — |
 | POES y control de proceso | Controles y limpieza de FPS por corrida | Cobertura real por proceso | FPS | Por validar | Piloto |
-| Mantención y lubricantes | Carga manual | Consulta automática | MCC Faret | Fuente | La equivalencia estación FPS ↔ activo MCC ya existe en la API de estaciones (`FPS_FARET_MANT_ASSET_MAP`; falta confirmar que su clave es el recurso de FPS). Falta que MCC ofrezca una **lectura para sistemas** (sección 8) |
+| Mantención y lubricantes | Carga manual | Consulta automática | MCC Faret | Por validar | **02-12:** OT de MCC de las máquinas FPS de la NP, creadas en el periodo de sus corridas, con sus materiales (checklist MAN-PREV/MAN-CORR/MAN-LUB y detalle en "Consultar"). La API INNPACK lee MCC con una cuenta del perfil de integración de solo lectura (publicado por MCC el 01-12) y la equivalencia `FPS_FARET_MANT_ASSET_MAP` (su clave es `aplatz_id` = `ResourceKey` de FPS, comprobado). Falta configurar la cuenta y el mapa en el servidor (TI) y las preguntas 15-16 |
 | Camiones | Persona elige la inspección (formularios no registra NP) | — | Formularios | Por validar | Piloto |
-| ZIP por área con índice y faltantes | Sí. El ZIP lista archivos: un registro en origen sin archivo sigue en FALTANTES.txt | Adjuntos de nota de venta y recepción en producción | SAP vía apisapfaret | Por validar | Publicar la candidata de apisapfaret (sección 5) |
+| ZIP por área con índice y faltantes | Sí. El ZIP lista archivos: un registro en origen sin archivo sigue en FALTANTES.txt | Adjuntos de nota de venta y recepción en producción | SAP vía apisapfaret | Por validar | Desplegar apisapfaret `e82ccf7` (sección 7): ya está sobre la versión productiva |
 | Informe REG-SGI-TDP PDF/Excel, guardar sin sobrescribir (02.09) | Secciones, balance, mermas, calidad, anexos, faltantes, versiones | Sustrato y medidas de Corte: sin dato estructurado | FPS | Por validar | Se muestra "Registro no disponible" |
 
 ## 2. Balance y Mermas
@@ -52,7 +52,7 @@ Nada está aceptado todavía por Calidad. El escritorio 1.8.41 no está publicad
 | Pide | Hay | Falta | Sistema | Estado | Solución más simple |
 |---|---|---|---|---|---|
 | Pestañas por estado y datos 01–09 (06.01–06.03) | Sí, salvo el estado "Pendiente de revisión" | Quién revisa y qué comprueba | SAP, FPS | Por validar / Mariela | Preguntar antes de agregar un estado |
-| Seleccionar registros, saldo, parcial, varios lotes/pallets, sin duplicar, evidencias (06.04) | Sí. **01-12:** folios QCS, no conformidades y defectos de inspección se agregan como líneas sin cantidad (la escribe la persona); no se duplica la referencia, avisa si ya está en otro certificado activo y la suma por folio no supera su cantidad. Búsqueda por certificado, cliente o producto | Un lote sin pallet no tiene saldo conocido. El tope por folio lo controla la pantalla y, desde la candidata de API `62b0b2e` (sin desplegar), también el servidor: consulta QCS al guardar; sin QCS no guarda. La referencia es el texto "Folio QCS N" de la línea | CDB, QCS | Por validar | Piloto |
+| Seleccionar registros, saldo, parcial, varios lotes/pallets, sin duplicar, evidencias (06.04) | Sí. **01-12:** folios QCS, no conformidades y defectos de inspección se agregan como líneas sin cantidad (la escribe la persona); no se duplica la referencia, avisa si ya está en otro certificado activo y la suma por folio no supera su cantidad. Búsqueda por certificado, cliente o producto | Un lote sin pallet no tiene saldo conocido. El tope por folio lo controla la pantalla y, desde la candidata de API `62b0b2e` (sin desplegar), también el servidor: consulta QCS al guardar; sin QCS no guarda. **02-12:** la referencia "Folio QCS N" queda fija en la línea (solo se edita el texto que sigue y la unidad queda en unidades): para desvincular el folio hay que quitar la línea. Una línea manual sin folio ni merma sigue permitida (pregunta 17) | CDB, QCS | Por validar | Piloto |
 | Motivo, categoría, descripción, causa raíz, observaciones, solicitante (06.05–06.10) | Sí; **hoy:** operador elegible desde las corridas FPS | Si la causa manual requiere autorización; jefatura no tiene registro de origen | CDB, FPS | Terminado / Mariela | — |
 | Flujo de aprobación (06.11) | Tres cargos, aprobado ≠ ejecutado | Orden, firma, separación de personas. Hoy acepta cualquier orden y que quien crea apruebe los tres | CDB | Mariela | Con la respuesta es una validación en la API |
 | Correlativo, bloqueo sin aprobación, anulación, PDF V11, historial, no tocar SAP (06.12–06.13) | Sí | Comprobar el PDF en Photino | CDB | Por validar | Piloto |
@@ -116,12 +116,26 @@ acceso SQL de solo lectura disponible a Claude está declarado solo para `FARET_
 - API INNPACK `62b0b2e` (tope por folio; DLL SHA256 `B19F30F8A8C472AC…`, SDK 10.0.404; sin SQL). **Sin desplegar:**
   producción sigue en `6c95fb8`. El escritorio funciona con ambas. Requiere que la API productiva tenga configurado FPS
   (la misma sección `FpsApi` que ya usa para liberaciones); si no, rechaza los certificados que referencien folios.
+- **02-12 (local, sin commit):** API INNPACK con `GET api/trazabilidad-documentos/mantencion` (lectura de MCC, sin SQL).
+  Configuración nueva en el servidor, sección `MccLectura`: `UseApi`, `BaseUrl` (`https://api.faret.cl/mantenimiento`),
+  `Origin` (`https://mcc.faret.cl`), `Usuario`, `Contrasena` (cuenta propia en `CuentasIntegracionLectura` de MCC, no
+  la de SPAD) y `Activos` (copia del valor de `FPS_FARET_MANT_ASSET_MAP`). Sin configurar responde "no configurada" y el
+  checklist muestra error de integración; el resto no cambia.
 - fps-api: ya en producción, sin cambios.
-- apisapfaret `d21e2b1` (adjuntos de nota de venta y recepción sobre MCC). Antes de desplegar, MCC debe confirmar los dos
-  commits que su rama tiene sobre la versión productiva (`ee3ce6e`) y TI contrastar la DLL.
+- apisapfaret `e82ccf7` (rama `feature/adjuntos-nv-recepcion-sobre-mcc`): adjuntos de nota de venta y recepción
+  (`d21e2b1`) más el despacho de la NV por Service Layer (`d87d118`, que había quedado en otra rama). **02-12:** la
+  producción es `83acf5a` (entrega F de MCC, 26-11, registro de MCC `22_CIERRE_FASE1.md`), que es exactamente la base:
+  ya no hay commits de MCC por confirmar. Pruebas 808/0 (copia temporal con la plantilla Example). Al desplegar, TI
+  agrega al consumidor `QualityControlWeb` (Enforce) las rutas GET `api/documentos/notaventa/{docEntry:int}/despacho`,
+  `api/documentos-adjuntos/{tipo}/{docEntry:int}` y `api/documentos-adjuntos/{tipo}/{docEntry:int}/{linea:int}/archivo`;
+  el escritorio está en Shadow y no lo necesita.
 - Paquete: `Desktop\Proyectos\_releases\qcc_1.8.41\` (anteriores: `qcc_1.8.41_0d75a36` y `qcc_1.8.41_564102c`).
 
 ## 8. Pedido a Mantención (MCC), para su propia sesión de trabajo
+
+**Resuelto el 02-12:** MCC publicó el 01-12 el perfil de integración de solo lectura (rol CONSULTA, 39 rutas GET; guía
+`faret-mantenimiento/docs/integracion-spad/GUIA_CONEXION_SPAD.md`). Solo falta que TI declare una cuenta para QCC en
+`Autenticacion:Local:CuentasIntegracionLectura` (configuración, sin código). Lo de abajo queda como antecedente.
 
 - Una lectura para sistemas (credencial de servidor, solo GET): recibe uno o varios `activo_id` y un rango de fechas;
   entrega OT preventivas y correctivas (número, tipo, estado, fechas, descripción) y los lubricantes usados. Hoy las OT
@@ -149,3 +163,6 @@ Numeración de `CUESTIONARIO_MARIELA.md`. Es el punto de partida; el alcance fin
 | 12 Planta | Búsqueda de Trazabilidad |
 | 13 Defectos | Lista de defectos de merma y certificado |
 | 14 Guía y molde | Ficha NP + ítem |
+| 15 Periodo de mantención | `cargarMantencion` en Trazabilidad (`desde`/`hasta`) |
+| 16 Lubricantes | `registroEnOrigen` caso `MAN-LUB` y `verMantencion` |
+| 17 Línea manual | `GuardarCertificado` (API, bloque de folios) y `excesoFolios` |
