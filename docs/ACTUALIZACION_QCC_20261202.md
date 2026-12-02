@@ -101,7 +101,23 @@ Las pruebas usaron datos ficticios y LocalDB.
   - fps-api `np-contexto`: solo NP/máquinas/insumos; no expone consumo.
   - `lcc_migracion_ro`: cuenta de inventario restringida al host `mcastro-pcn`; no es un acceso de aplicación.
   - LCC escritorio y `consumo_papel` usan credenciales propias de esas aplicaciones: no se reutilizan.
-- **No se implementó la integración:** sin acceso y sin decisión de negocio sobre dónde mostrarla, sería código sin validar.
+- **Integración (Paso 192, local):** solo lectura, separada por empresa, sin cruzar NP con NV.
+  - API INNPACK `api/consumo-papel` (escritorio `579ade3`, web `6576ef7`, API `053595f`). Reutiliza la conexión
+    `MySqlControlBins` de Formularios: sin cuentas, claves ni configuración nuevas.
+    - `GET lotes?lote=..` (hasta 20 lotes): `[RequiereModulo]` Laboratorio INNPACK. La cuenta de servicio FARET no entra.
+      No devuelve la NV.
+    - `GET nv/{nv}`: exige el JWT del usuario Faret en `X-Faret-User-Token`, verificado con `FaretIdentidadService` (el
+      mismo de Alertas), y acceso a Laboratorio FARET. CONSULTA y SIN_ACCESO quedan fuera.
+    - Sin el permiso en MySQL responde 503 «falta el permiso de lectura en MySQL (TI)». Hasta 500 lecturas por consulta.
+  - Laboratorio FARET: botón «Ver consumo de papel de la NV» en el detalle de la muestra (la «NP» FARET es la NV; acción
+    `faretLab.consumoPapel`).
+  - Laboratorio INNPACK: botón «Ver consumo de papel de las bobinas» en el detalle de las muestras de **Control de
+    recepción** con lote de bobina (lotes de las bobinas de los ensayos y de las muestras REG-LAB-04; acción
+    `muestraLab.consumoPapel`).
+  - Tabla común `window.ConsumoPapelVista` (fecha, lote, código, descripción, consumo, peso tarja, saldo, máquina y total
+    de consumo, 2 decimales). Si falla: «No disponible: motivo».
+  - Web Java: mismas dos acciones; en FARET reenvía el JWT del trabajador con la cuenta de servicio. Contrato 350/350.
+  - No probado contra MySQL real (no hay MySQL local ni acceso). Se valida tras el GRANT con la prueba del script.
 
 ## Bloque 3 — Empresas
 
@@ -148,12 +164,12 @@ INNPACK.
 | API calidad (incluye relleno histórico exacto) | 137/0 |
 | SQL 016 en LocalDB (pallets, incluye 2 sesiones simultáneas) | 12/12 |
 | SQL «ID de proceso» en LocalDB (incluye migración, orden, filtro y rollback) | 4/4 |
-| API INNPACK | 234/0 |
+| API INNPACK (incluye `ConsumoPapelTests`) | 243/0 |
 | `calidad_np_tests` | 189/0 |
 | Arnés ZIP/permisos | 24/24 |
 | Compilación del escritorio | OK |
-| Web Java (incluye la prueba nueva `PermisosLaboratorioConsolidadoTest`) | 1341/0 |
-| Contrato escritorio–web (referencia `fb21db9`) | 348/348; pytest 90/90 |
+| Web Java | 1344/0 |
+| Contrato escritorio–web (referencia `579ade3`) | 350/350; pytest 90/90 |
 
 Pendientes:
 - La pantalla de pallets y las fotografías no se revisaron en la ventana Photino nativa. Esa revisión la hace una persona.
@@ -172,10 +188,12 @@ Pendientes:
 5. **Web Java:** sincronizar su `www` con el commit del escritorio (`tools/sync-photino-www.ps1`, supervisado) y desplegar
    el gateway.
 6. **Escritorio:** entra en el instalador único consolidado. No se genera hasta que se autorice.
-7. **LCC (solo si Calidad decide integrar el consumo de papel en Laboratorio FARET o por lote):**
-   - Servidor: MySQL 192.168.1.70, base `consumo_papel`. Lo ejecuta el DBA de MySQL.
-   - Permiso mínimo a la cuenta existente (sin cuentas nuevas):
+7. **Consumo de papel (habilita el botón de Laboratorio; después del 4):** en MySQL **192.168.1.70** con un usuario
+   administrador, ejecutar `qualitycontrolinnpack_sqlserver_port/QualityControlInnpack.Api/Sql/2026_12_consumo_papel_grant_ro.sql`.
+   - Antes, confirmar con sus consultas que la cuenta existe y anotar su host exacto. La cuenta es
+     `innpack_formularios_ro`, la de Formularios, que ya funciona en producción desde SRV-API.
+   - Permiso mínimo, solo SELECT por columnas, sin cuentas ni claves nuevas:
      `GRANT SELECT (id, fecha, codigo, descripcion, consumo_kg, tarja_kg, saldo_kg, np, lote, maquina, eliminado) ON consumo_papel.tarjas_scan TO 'innpack_formularios_ro'@'SRV-API.ad.faret.cl';`
-   - Sin `raw_qr`, `operador`, `id_usuario` ni observaciones (datos personales o innecesarios).
-   - Después se agrega una lectura en la API INNPACK por NV/lote. Alternativa sin permiso nuevo: esperar la migración de LCC
-     a SQL Server (ola 2).
+   - Sin reinicio ni cambio de configuración. Reversa: el `REVOKE` del mismo script.
+   - Nota: la memoria de Formularios recomendaba una cuenta por consumidor para ampliar accesos; por instrucción del usuario
+     (sin cuentas nuevas) se amplía la existente.
