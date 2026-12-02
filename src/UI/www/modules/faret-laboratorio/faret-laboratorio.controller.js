@@ -391,7 +391,7 @@ if (!window.FaretLaboratorioController) {
       }
 
       body.innerHTML = ensayos.map(e => {
-        const resultado = e.resultadoValor != null ? `${e.resultadoValor} ${e.resultadoUnidad || ""}` : "-"
+        const resultado = e.resultadoValor != null ? `${window.FormatoNumero.dos(e.resultadoValor) ?? e.resultadoValor} ${e.resultadoUnidad || ""}` : "-"
         const spec = (e.especificacionMin != null || e.especificacionMax != null)
           ? `${e.especificacionMin ?? ""} - ${e.especificacionMax ?? ""} ${e.especificacionUnidad || ""}`
           : "-"
@@ -448,7 +448,7 @@ if (!window.FaretLaboratorioController) {
 
       const ensayos = this._ensayosActuales || []
       const filas = ensayos.map(e => {
-        const resultado = e.resultadoValor != null ? `${e.resultadoValor} ${e.resultadoUnidad || ""}` : "-"
+        const resultado = e.resultadoValor != null ? `${window.FormatoNumero.dos(e.resultadoValor) ?? e.resultadoValor} ${e.resultadoUnidad || ""}` : "-"
         const spec = (e.especificacionMin != null || e.especificacionMax != null)
           ? `${e.especificacionMin ?? ""} - ${e.especificacionMax ?? ""} ${e.especificacionUnidad || ""}`
           : "-"
@@ -658,8 +658,8 @@ if (!window.FaretLaboratorioController) {
 
       const selEct = document.getElementById("flbBctTeoEct")
       const selEsp = document.getElementById("flbBctTeoEspesor")
-      selEct.innerHTML = ects.map(x => `<option value="${x.id}">Ensayo #${x.id} - ${x.resultadoValor} ${x.resultadoUnidad} (${x.fecha})</option>`).join("")
-      selEsp.innerHTML = espesores.map(x => `<option value="${x.id}">Ensayo #${x.id} - ${x.resultadoValor} ${x.resultadoUnidad} (${x.fecha})</option>`).join("")
+      selEct.innerHTML = ects.map(x => `<option value="${x.id}">Ensayo #${x.id} - ${window.FormatoNumero.dos(x.resultadoValor) ?? x.resultadoValor} ${x.resultadoUnidad} (${x.fecha})</option>`).join("")
+      selEsp.innerHTML = espesores.map(x => `<option value="${x.id}">Ensayo #${x.id} - ${window.FormatoNumero.dos(x.resultadoValor) ?? x.resultadoValor} ${x.resultadoUnidad} (${x.fecha})</option>`).join("")
 
       if (d.ectEnsayoId) selEct.value = String(d.ectEnsayoId)
       if (d.espesorEnsayoId) selEsp.value = String(d.espesorEnsayoId)
@@ -1050,8 +1050,8 @@ if (!window.FaretLaboratorioController) {
         return
       }
 
-      selEct.innerHTML = ects.map(e => `<option value="${e.id}">Ensayo #${e.id} - ${e.resultadoValor} ${e.resultadoUnidad} (${e.fecha})</option>`).join("")
-      selEsp.innerHTML = espesores.map(e => `<option value="${e.id}">Ensayo #${e.id} - ${e.resultadoValor} ${e.resultadoUnidad} (${e.fecha})</option>`).join("")
+      selEct.innerHTML = ects.map(e => `<option value="${e.id}">Ensayo #${e.id} - ${window.FormatoNumero.dos(e.resultadoValor) ?? e.resultadoValor} ${e.resultadoUnidad} (${e.fecha})</option>`).join("")
+      selEsp.innerHTML = espesores.map(e => `<option value="${e.id}">Ensayo #${e.id} - ${window.FormatoNumero.dos(e.resultadoValor) ?? e.resultadoValor} ${e.resultadoUnidad} (${e.fecha})</option>`).join("")
 
       document.getElementById("flbBctTeoLargo").value = ""
       document.getElementById("flbBctTeoAncho").value = ""

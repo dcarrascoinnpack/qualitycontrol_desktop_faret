@@ -41,6 +41,9 @@ namespace QualityControlCenter.Modules.RegistrosControl
                     int? id = int.TryParse(idStr, out var parsedId) ? parsedId : null;
                     var procesoId = GetIntOrNull(data, "procesoId");
                     var parametroId = GetIntOrNull(data, "parametroId");
+                    // «ID de proceso» (Id_Proceso FPS de la tarja): filtro exacto (número o texto numérico) y orden por lista blanca.
+                    long? idProcesoFps = long.TryParse(GetString(data, "idProcesoFps")?.Trim(), out var ip) && ip > 0 ? ip : null;
+                    var orden = GetString(data, "orden") is "idProcesoAsc" or "idProcesoDesc" ? GetString(data, "orden") : null;
 
                     return await Forward(
                         _api.ObtenerRegistrosAsync(
@@ -53,7 +56,9 @@ namespace QualityControlCenter.Modules.RegistrosControl
                             estado,
                             id,
                             procesoId,
-                            parametroId
+                            parametroId,
+                            idProcesoFps,
+                            orden
                         )
                     );
                 }

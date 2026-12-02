@@ -23,7 +23,9 @@ namespace QualityControlCenter.Backend.Services.InnpackApi
             string? estado,
             int? id,
             int? procesoId,
-            int? parametroId
+            int? parametroId,
+            long? idProcesoFps = null,
+            string? orden = null
         )
         {
             var query = $"api/registros-control?page={page}&limit={limit}";
@@ -44,6 +46,10 @@ namespace QualityControlCenter.Backend.Services.InnpackApi
                 query += $"&procesoId={procesoId.Value}";
             if (parametroId.HasValue)
                 query += $"&parametroId={parametroId.Value}";
+            if (idProcesoFps.HasValue)
+                query += $"&idProcesoFps={idProcesoFps.Value}";
+            if (orden is "idProcesoAsc" or "idProcesoDesc")
+                query += $"&orden={orden}";
 
             return _client.GetAsync(query);
         }

@@ -39,6 +39,7 @@
       <input type="text" id="fechaHastaRegistros" placeholder="Seleccionar fecha" />
       <input type="text" id="filtroNpRegistros" placeholder="Buscar NP" />
       <input type="text" id="filtroIdRegistros" placeholder="N° de ID" />
+      <input type="text" id="filtroIdProcesoRegistros" inputmode="numeric" placeholder="ID de proceso (FPS)" title="Id_Proceso de FPS de la tarja clasificada en la inspección" />
 
       <select id="filtroTurnoRegistros">
         <option value="">Todos los turnos</option>
@@ -68,6 +69,7 @@
             <th>Hora</th>
             <th>Usuario</th>
             <th>Proceso</th>
+            <th id="thOrdenIdProceso" style="cursor:pointer" title="Id_Proceso de FPS de la tarja clasificada en la inspección. Clic para ordenar.">ID de proceso <span id="iconoOrdenIdProceso">↕</span></th>
             <th>Máquina</th>
             <th>NP</th>
             <th>Código Producto</th>
@@ -90,7 +92,7 @@
 
         <tbody id="tbodyRegistrosControl">
           <tr>
-            <td colspan="22">Cargando...</td>
+            <td colspan="23">Cargando...</td>
           </tr>
         </tbody>
       </table>

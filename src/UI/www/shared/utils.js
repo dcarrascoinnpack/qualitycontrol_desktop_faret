@@ -1031,3 +1031,30 @@ window.ValidarRevisionDoc = (function () {
     }
     return { abrir };
 })();
+
+// Formato común de VISUALIZACIÓN de resultados de laboratorio (no cambia valores guardados ni cálculos):
+//  dos(v):       siempre 2 decimales con coma decimal (125,4567 → 125,46; 12,5 → 12,50; 8 → 8,00).
+//  ectFuerza(v): regla propia de la fuerza ECT: 2 decimales sin separador de miles (p. ej. 112,02), para
+//                que la regla general nunca la altere.
+// Valor vacío o no numérico → null (quien llama decide si muestra "-"; un 0 real se muestra 0,00).
+window.FormatoNumero = (function () {
+    function numero(v) {
+        if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+        const n = typeof v === "number" ? v : Number(String(v).trim());
+        return Number.isFinite(n) ? n : null;
+    }
+    function dos(v) {
+        const n = numero(v);
+        return n === null ? null : n.toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function ectFuerza(v) {
+        const n = numero(v);
+        return n === null ? null : n.toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+    }
+    // Para celdas: número → 2 decimales; texto no numérico → tal cual; vacío → "-".
+    function celda(v) {
+        if (v === null || v === undefined || v === "") return "-";
+        return typeof v === "number" ? dos(v) : v;
+    }
+    return { dos, ectFuerza, celda };
+})();

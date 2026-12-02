@@ -193,6 +193,7 @@ if (!window.MuestraLaboratorioController) {
         }
         if (id === "mlbDetCerrar") return this.cerrarModal("mlbModalDetalle")
         if (id === "mlbBtnInforme") return this.generarInforme()
+        if (id === "mlbBtnInformeNp") return this.generarInformeNp()
         if (id === "mlbBtnExcel") return this.exportarExcel()
         if (id === "mlbBtnPdf") return this.exportarPdf()
         if (id === "mlbDetBtnEditarFecha") return this._abrirEditarFecha()
@@ -1833,7 +1834,7 @@ if (!window.MuestraLaboratorioController) {
     // la muestra ("Promedio fuerza: 112,02 lbf"); el resto, su valor consolidado con 2 decimales.
     _resultadoPantalla(e) {
       if (e.tipoEnsayo === "ECT") {
-        const fuerza = this._num2(e.detalle?.promedioForce)
+        const fuerza = window.FormatoNumero.ectFuerza(e.detalle?.promedioForce)
         if (fuerza !== null) return `Promedio fuerza: ${fuerza} lbf`
       }
       const valor = this._num2(e.resultadoValor)
@@ -2064,6 +2065,38 @@ if (!window.MuestraLaboratorioController) {
       }
 
       const ensayos = this._ensayosActuales || []
+      const tablas = this._tablasInforme(m, ensayos)
+
+      // Diseño propio de este informe (no usa PrintExporter, compartido con otros módulos). La
+      // trazabilidad FPS/SAP (ítem elegido → artículo) va en su propio bloque, así que esos datos
+      // no se repiten en la ficha de la muestra.
+      const enTrazabilidad = new Set(["NP", "Código", "N.º de registro de producción", "Proceso (FPS)", "Operador (FPS)", "Fecha producción (FPS)", "Estado", "Evaluación", "Analista", "Fecha ensayo"])
+      const finalizados = ensayos.filter(e => e.estado === "Finalizado")
+      const btn = document.getElementById("mlbBtnInforme")
+      if (btn) btn.disabled = true
+      try {
+        const traz = await this._datosTrazabilidadInforme(m)
+        const html = this._htmlInformeLab({
+          m,
+          traz,
+          ficha: resumen.filter(r => !enTrazabilidad.has(r.label)),
+          tablas: tablas.map(t => this._escaparTablaInforme(t)),
+          kpis: {
+            ensayos: finalizados.length,
+            cumple: finalizados.filter(e => e.cumplimiento === "Cumple").length,
+            noCumple: finalizados.filter(e => e.cumplimiento === "No cumple").length,
+          },
+        })
+        await this._imprimirHtmlInforme(html)
+      } catch (err) {
+        alert(err?.message || "No se pudo generar el informe")
+      } finally {
+        if (btn) btn.disabled = false
+      }
+    }
+
+    // Tablas de ensayos de una muestra según su hoja del REG-LAB-04 (informe individual y consolidado por NP).
+    _tablasInforme(m, ensayos) {
       const tablas = []
       // Solo ensayos vigentes (Finalizado) — un ensayo Anulado (ej. una corrección histórica)
       // no debe aparecer en el informe impreso junto al que lo reemplazó.
@@ -2103,33 +2136,135 @@ if (!window.MuestraLaboratorioController) {
       // para no perder datos.
       ;["HUMEDAD", "GRAMAJE", "ESPESOR", "COBB", "RCT", "FCT", "ECT", "BCT_MEDIDO", "BCT_TEORICO", "VISCOSIDAD", "PH", "SOLIDOS", "LUGOL", "FILTRACION"]
         .forEach(tipo => { if (!cubiertos.has(tipo)) porTipo(tipo).forEach(e => tablas.push(e.modeloMuestras ? this._tablaEnsayoMuestras(e, tipo) : this._tablaGenerica(e))) })
+      return tablas
+    }
 
-      // Diseño propio de este informe (no usa PrintExporter, compartido con otros módulos). La
-      // trazabilidad FPS/SAP (ítem elegido → artículo) va en su propio bloque, así que esos datos
-      // no se repiten en la ficha de la muestra.
-      const enTrazabilidad = new Set(["NP", "Código", "N.º de registro de producción", "Proceso (FPS)", "Operador (FPS)", "Fecha producción (FPS)", "Estado", "Evaluación", "Analista", "Fecha ensayo"])
-      const finalizados = ensayos.filter(e => e.estado === "Finalizado")
-      const btn = document.getElementById("mlbBtnInforme")
-      if (btn) btn.disabled = true
-      try {
-        const traz = await this._datosTrazabilidadInforme(m)
-        const html = this._htmlInformeLab({
-          m,
-          traz,
-          ficha: resumen.filter(r => !enTrazabilidad.has(r.label)),
-          tablas: tablas.map(t => this._escaparTablaInforme(t)),
-          kpis: {
-            ensayos: finalizados.length,
-            cumple: finalizados.filter(e => e.cumplimiento === "Cumple").length,
-            noCumple: finalizados.filter(e => e.cumplimiento === "No cumple").length,
-          },
-        })
-        await this._imprimirHtmlInforme(html)
-      } catch (err) {
-        alert(err?.message || "No se pudo generar el informe")
-      } finally {
-        if (btn) btn.disabled = false
+    // ---------- Informe consolidado por NP (el informe por muestra se mantiene igual) ----------
+    // Solo lecturas existentes: muestraLab.list (NP exacta) + muestraLab.detalle por muestra (sus ensayos y adjuntos),
+    // registrosControl.obtenerRegistros (inspecciones) y trazabilidad.documentos.list (documentos SGI). Cada fuente que
+    // falla o no está permitida se muestra «No disponible» con su motivo, nunca como 0. Sin duplicados: por id.
+    async generarInformeNp() {
+      const np = (document.getElementById("mlbFiltroNp")?.value || "").trim()
+      if (!this._npValida(np)) {
+        alert("Escribe la NP en el filtro «NP» para generar el informe consolidado.")
+        return
       }
+      const btn = document.getElementById("mlbBtnInformeNp")
+      if (btn) { btn.disabled = true; btn.textContent = "Generando…" }
+      try {
+        const lista = await window.PhotinoBridge.send({ action: "muestraLab.list", data: { np } })
+        if (!lista || lista.ok === false) throw new Error(lista?.error || "No se pudieron consultar las muestras de la NP")
+        const ids = [...new Set((lista.data || []).filter(x => String(x.np || "").trim() === np).map(x => x.id))].sort((a, b) => a - b)
+        const muestras = []
+        const fallidas = []
+        for (const id of ids) {
+          const r = await window.PhotinoBridge.send({ action: "muestraLab.detalle", data: { id } })
+          if (r && r.ok !== false && r.data) muestras.push(r.data)
+          else fallidas.push({ id, motivo: r?.error || "sin respuesta" })
+        }
+        const [inspecciones, documentos] = await Promise.all([this._inspeccionesNp(np), this._documentosNp(np)])
+        await this._imprimirHtmlInforme(this._htmlInformeNp({ np, muestras, fallidas, inspecciones, documentos }))
+      } catch (err) {
+        alert(err?.message || "No se pudo generar el informe consolidado")
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Informe consolidado NP" }
+      }
+    }
+
+    // Inspecciones de Calidad de la NP (la API filtra por coincidencia parcial: aquí solo se dejan las de NP exacta).
+    async _inspeccionesNp(np) {
+      // Mismo criterio que la web: las inspecciones solo se muestran a quien tiene acceso a Inspecciones Calidad.
+      if (window.App?.nivelModulo && window.App.nivelModulo("registros-control") === "SIN_ACCESO")
+        return { disponible: false, motivo: "sin acceso al módulo Inspecciones Calidad" }
+      try {
+        const r = await window.PhotinoBridge.send({ action: "registrosControl.obtenerRegistros", data: { np, page: 1, limit: 999999 } })
+        if (!r || r.ok === false) return { disponible: false, motivo: r?.error || "sin respuesta" }
+        const porId = new Map()
+        for (const x of r.data?.items || []) if (String(x.np || "").trim() === np) porId.set(x.id, x)
+        return { disponible: true, items: [...porId.values()].sort((a, b) => a.id - b.id) }
+      } catch (err) {
+        return { disponible: false, motivo: err?.message || "error" }
+      }
+    }
+
+    // Documentos SGI cargados para la NP (solo los que tienen una versión vigente).
+    async _documentosNp(np) {
+      try {
+        const r = await window.PhotinoBridge.send({ action: "trazabilidad.documentos.list", data: { np } })
+        if (!r || r.ok === false) return { disponible: false, motivo: r?.error || "sin respuesta" }
+        return { disponible: true, items: (r.data?.requisitos || []).filter(q => q.vigente) }
+      } catch (err) {
+        return { disponible: false, motivo: err?.message || "error" }
+      }
+    }
+
+    _htmlInformeNp({ np, muestras, fallidas, inspecciones, documentos }) {
+      const esc = v => this._esc(v)
+      const ahora = new Date().toLocaleString("es-CL")
+      const usuario = sessionStorage.getItem("nombreUsuario") || sessionStorage.getItem("codigoUsuario") || ""
+      const empresa = sessionStorage.getItem("empresa") || "INNPACK"
+      const logo = new URL("logo.png", document.baseURI).href
+      const finalizados = muestras.flatMap(m => (m.ensayos || []).filter(e => e.estado === "Finalizado"))
+      const noDisp = f => `<div class="vacio">No disponible: ${esc(f.motivo)}</div>`
+      const tabla = (columnas, filas) => `<table class="tabla${columnas.length >= 9 ? " t-xs" : columnas.length >= 6 ? " t-sm" : ""}"><thead><tr>${columnas.map(x => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(x => `<td>${esc(x ?? "-")}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+
+      const secciones = muestras.map(m => {
+        const tablas = this._tablasInforme(m, m.ensayos || []).map(t => this._escaparTablaInforme(t))
+        const adjuntos = m.adjuntos || []
+        const meta = [this._labelEtapa(m.origen), m.tipoMuestra, `Ingreso: ${m.fechaIngreso || "-"}`, `Ensayo: ${m.fechaEnsayo || "-"}`,
+          `Analista: ${m.analistaNombre || "-"}`, `Estado: ${this._labelEstado(m.estado)}`, `Evaluación: ${m.evaluacion || "Pendiente"}`]
+          .filter(Boolean).map(p => `<span class="chip ${/^Evaluación: /.test(p) ? this._claseCumplimientoInforme(p.slice(12)) : ""}">${esc(p)}</span>`).join("")
+        return `
+          <h2>Muestra N.º ${esc(m.id)}${m.codigoProducto ? ` · ${esc(m.codigoProducto)}` : ""}</h2>
+          <div class="chips" style="margin-bottom:4px;">${meta}</div>
+          ${tablas.length ? this._htmlTablasInforme(tablas) : '<div class="vacio">La muestra no tiene ensayos finalizados.</div>'}
+          ${adjuntos.length ? `<section class="ensayo"><div class="ensayo-head"><h3>Documentos adjuntos de la muestra</h3></div>${tabla(["Archivo", "Subido por", "Fecha"], adjuntos.map(a => [a.nombreArchivo, a.subidoPor, a.fechaSubida]))}</section>` : ""}`
+      }).join("")
+
+      const insp = !inspecciones.disponible ? noDisp(inspecciones)
+        : !inspecciones.items.length ? '<div class="vacio">Sin inspecciones de Calidad registradas para la NP.</div>'
+        : tabla(["ID", "Fecha", "Hora", "Proceso", "ID de proceso", "Máquina", "Inspector", "Estado", "Tipo de defecto", "Observación"],
+          inspecciones.items.map(r => [r.id, r.fechaRegistro, r.horaRegistro, r.proceso, r.idProcesoFps || "No identificado", r.maquina, r.usuario, r.estado, r.tipoDefecto || "-", r.observacion || "-"]))
+      const docs = !documentos.disponible ? noDisp(documentos)
+        : !documentos.items.length ? '<div class="vacio">Sin documentos SGI cargados para la NP.</div>'
+        : tabla(["Área", "Documento", "Estado", "Archivo", "Versión", "Fecha documento", "Subido por"],
+          documentos.items.map(q => [q.area, q.nombre, q.vigente.estado, q.vigente.nombreArchivo || (q.vigente.enlace ? "Enlace" : "-"), q.vigente.version, q.vigente.fechaDocumento, q.vigente.subidoPor]))
+      const cuenta = f => (f.disponible ? String(f.items.length) : "No disp.")
+
+      return `<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>${esc(`Informe consolidado de Laboratorio - NP ${np}`)}</title>
+<style>
+${this._cssInformeLab()}</style></head>
+<body>
+  <div class="head">
+    <div class="logo"><img src="${this._escAttr(logo)}" alt="${esc(empresa)}"></div>
+    <div class="tit"><small>${esc(empresa)} · Laboratorio de Calidad</small><h1>Informe consolidado por NP</h1><p>Muestras, ensayos, inspecciones y documentos registrados para la NP</p></div>
+    <div class="id"><span>Empresa</span><strong>${esc(empresa)}</strong><span style="margin-top:4px;">NP</span><strong>${esc(np)}</strong></div>
+  </div>
+  <div class="kpis" style="margin-top:9px;">
+    <div class="kpi"><span>Muestras</span><strong>${muestras.length}</strong></div>
+    <div class="kpi"><span>Ensayos finalizados</span><strong>${finalizados.length}</strong></div>
+    <div class="kpi ok"><span>Cumplen</span><strong>${finalizados.filter(e => e.cumplimiento === "Cumple").length}</strong></div>
+    <div class="kpi bad"><span>No cumplen</span><strong>${finalizados.filter(e => e.cumplimiento === "No cumple").length}</strong></div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>Inspecciones de Calidad</span><strong>${esc(cuenta(inspecciones))}</strong></div>
+    <div class="kpi"><span>Documentos SGI</span><strong>${esc(cuenta(documentos))}</strong></div>
+    <div class="kpi"><span>Sin especificación</span><strong>${finalizados.filter(e => e.cumplimiento !== "Cumple" && e.cumplimiento !== "No cumple").length}</strong></div>
+    <div class="kpi"><span>Muestras no leídas</span><strong>${fallidas.length}</strong></div>
+  </div>
+  ${fallidas.length ? `<div class="obs"><b>Muestras que no se pudieron leer:</b> ${esc(fallidas.map(f => `N.º ${f.id} (${f.motivo})`).join(", "))}</div>` : ""}
+
+  ${secciones || '<div class="vacio">No hay muestras de laboratorio registradas para la NP.</div>'}
+
+  <h2>Inspecciones de Calidad de la NP</h2>
+  ${insp}
+
+  <h2>Documentos SGI de la NP</h2>
+  ${docs}
+
+  <div class="pie"><span>Quality Control Center · Informe consolidado de Laboratorio ${esc(empresa)} · NP ${esc(np)}</span><span>Generado ${esc(ahora)}${usuario ? ` por ${esc(usuario)}` : ""}</span></div>
+</body></html>`
     }
 
     // ---------- Informe "Generar informe": trazabilidad + diseño ----------
@@ -2216,23 +2351,8 @@ if (!window.MuestraLaboratorioController) {
       return "neutral"
     }
 
-    // Arma el HTML completo del informe. Todo dato llega ya escapado (ficha/trazabilidad se escapan
-    // acá; las tablas vienen de _escaparTablaInforme / _tablaEnsayoMuestras).
-    _htmlInformeLab({ m, traz, ficha, tablas, kpis }) {
-      const esc = v => this._esc(v)
-      const ahora = new Date().toLocaleString("es-CL")
-      const usuario = sessionStorage.getItem("nombreUsuario") || sessionStorage.getItem("codigoUsuario") || ""
-      const logo = new URL("logo.png", document.baseURI).href
-      const evalClase = this._claseCumplimientoInforme(m.evaluacion)
-
-      const campoTraz = (label, valor, extra = "") =>
-        `<div class="tz-campo${extra}"><span>${esc(label)}</span><strong class="${this._claseLargoInforme(esc(valor), 18, 34).trim()}">${esc(valor ?? "-")}</strong></div>`
-
-      const fichaHtml = ficha.map(r => {
-        const v = esc(r.valor ?? "-")
-        return `<div class="fi-campo${this._claseLargoInforme(v, 45, 140)}"><span>${esc(r.label)}</span><div>${v}</div></div>`
-      }).join("")
-
+    // HTML de las secciones de ensayos (chips de metadatos + tabla). Compartido por ambos informes.
+    _htmlTablasInforme(tablas) {
       const esNumero = v => /^-?[\d.,]+(\s?[%a-zA-Z²³/°·]{0,8})?$/.test(String(v).replace(/<[^>]*>/g, "").trim())
       const tablasHtml = tablas.map(t => {
         const [nombre, ...resto] = String(t.titulo).split(" — ")
@@ -2254,12 +2374,12 @@ if (!window.MuestraLaboratorioController) {
             </table>
           </section>`
       }).join("")
+      return tablasHtml
+    }
 
-      const sinArticulo = traz.articulo === "-"
-      return `<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><title>${esc(`Informe Laboratorio - Muestra ${m.id}${m.np ? ` - NP ${m.np}` : ""}`)}</title>
-<style>
-  @page { size: A4 portrait; margin: 11mm 11mm 14mm; }
+    // Hoja de estilo del informe de Laboratorio (identidad corporativa), compartida por ambos informes.
+    _cssInformeLab() {
+      return `  @page { size: A4 portrait; margin: 11mm 11mm 12mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #0F172A; font-size: 9pt; }
   .head { display: flex; align-items: stretch; border-radius: 8px; overflow: hidden; background: #0B2545; color: #fff; }
@@ -2281,6 +2401,7 @@ if (!window.MuestraLaboratorioController) {
   .kpi span { display: block; font-size: 7pt; color: #64748B; text-transform: uppercase; letter-spacing: .05em; }
   .kpi strong { font-size: 14pt; color: #0B2545; }
   .kpi.ok strong { color: #15803D; } .kpi.bad strong { color: #B91C1C; }
+  h2, h2 + .chips { break-after: avoid; }
   h2 { font-size: 9pt; text-transform: uppercase; letter-spacing: .1em; color: #0B2545; margin: 10px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0B2545; }
   .traz { border: 1px solid #BFDBFE; border-left: 5px solid #2563EB; border-radius: 6px; background: #F8FBFF; padding: 7px 9px; break-inside: avoid; }
   .tz-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px 10px; }
@@ -2298,7 +2419,8 @@ if (!window.MuestraLaboratorioController) {
   .fi-campo.txt-sm { grid-column: span 2; } .fi-campo.txt-sm div { font-size: 7.8pt; font-weight: 500; }
   .fi-campo.txt-xs { grid-column: 1 / -1; } .fi-campo.txt-xs div { font-size: 7pt; font-weight: 400; line-height: 1.35; }
   .obs { margin-top: 6px; border-left: 4px solid #F59E0B; background: #FFFBEB; padding: 5px 9px; font-size: 8pt; border-radius: 4px; }
-  .ensayo { margin-top: 9px; break-inside: avoid; }
+  .ensayo { margin-top: 9px; }
+  .ensayo-head { break-inside: avoid; break-after: avoid; }
   .ensayo-head { background: #EFF6FF; border: 1px solid #BFDBFE; border-bottom: 0; border-radius: 6px 6px 0 0; padding: 5px 8px; }
   .ensayo-head h3 { margin: 0; font-size: 9.5pt; color: #0B2545; }
   .chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
@@ -2309,14 +2431,41 @@ if (!window.MuestraLaboratorioController) {
   .tabla.t-sm { font-size: 7.8pt; } .tabla.t-xs { font-size: 7pt; }
   .tabla thead { display: table-header-group; }
   .tabla th { background: #1E3A5F; color: #fff; font-weight: 600; text-align: left; padding: 4px 5px; border: 1px solid #1E3A5F; }
-  .tabla td { padding: 3px 5px; border: 1px solid #E2E8F0; vertical-align: top; overflow-wrap: anywhere; }
+  .tabla td { padding: 3px 5px; border: 1px solid #E2E8F0; vertical-align: top; overflow-wrap: break-word; }
+  .tabla th { overflow-wrap: break-word; }
   .tabla tbody tr:nth-child(even) td { background: #F8FAFC; }
   .tabla tr { break-inside: avoid; }
   .tabla td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tabla td.txt-sm { font-size: 92%; } .tabla td.txt-xs { font-size: 82%; line-height: 1.3; }
   .vacio { padding: 10px; text-align: center; color: #64748B; border: 1px dashed #CBD5E1; border-radius: 6px; margin-top: 8px; }
-  .pie { position: fixed; bottom: -9mm; left: 0; right: 0; display: flex; justify-content: space-between; font-size: 7pt; color: #94A3B8; border-top: 1px solid #E2E8F0; padding-top: 3px; }
-</style></head>
+  .pie { margin-top: 12px; display: flex; justify-content: space-between; gap: 12px; font-size: 7pt; color: #94A3B8; border-top: 1px solid #E2E8F0; padding-top: 3px; break-inside: avoid; }
+`
+    }
+
+    // Arma el HTML completo del informe. Todo dato llega ya escapado (ficha/trazabilidad se escapan
+    // acá; las tablas vienen de _escaparTablaInforme / _tablaEnsayoMuestras).
+    _htmlInformeLab({ m, traz, ficha, tablas, kpis }) {
+      const esc = v => this._esc(v)
+      const ahora = new Date().toLocaleString("es-CL")
+      const usuario = sessionStorage.getItem("nombreUsuario") || sessionStorage.getItem("codigoUsuario") || ""
+      const logo = new URL("logo.png", document.baseURI).href
+      const evalClase = this._claseCumplimientoInforme(m.evaluacion)
+
+      const campoTraz = (label, valor, extra = "") =>
+        `<div class="tz-campo${extra}"><span>${esc(label)}</span><strong class="${this._claseLargoInforme(esc(valor), 18, 34).trim()}">${esc(valor ?? "-")}</strong></div>`
+
+      const fichaHtml = ficha.map(r => {
+        const v = esc(r.valor ?? "-")
+        return `<div class="fi-campo${this._claseLargoInforme(v, 45, 140)}"><span>${esc(r.label)}</span><div>${v}</div></div>`
+      }).join("")
+
+      const tablasHtml = this._htmlTablasInforme(tablas)
+
+      const sinArticulo = traz.articulo === "-"
+      return `<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>${esc(`Informe Laboratorio - Muestra ${m.id}${m.np ? ` - NP ${m.np}` : ""}`)}</title>
+<style>
+${this._cssInformeLab()}</style></head>
 <body>
   <div class="head">
     <div class="logo"><img src="${this._escAttr(logo)}" alt="INNPACK"></div>
@@ -2394,7 +2543,7 @@ if (!window.MuestraLaboratorioController) {
 
     _metaEnsayo(e) {
       // Ensayos categóricos (Filtración, Lugol): sin valor numérico, el resultado es el texto guardado.
-      const resultado = e.resultadoValor != null ? `${e.resultadoValor} ${this._u(e.resultadoUnidad)}`.trim() : (e.detalle?.resultado || "-")
+      const resultado = e.resultadoValor != null ? `${this._fmtLab(e.resultadoValor)} ${this._u(e.resultadoUnidad)}`.trim() : (e.detalle?.resultado || "-")
       const partes = [
         `#${e.id}`, `Método: ${e.metodo || "-"}`, `Analista: ${e.analistaNombre || "-"}`, `Fecha: ${e.fecha || "-"}`,
         `Resultado: ${resultado}`, `Cumplimiento: ${e.cumplimiento || "-"}`, `Estado: ${this._labelEstado(e.estado)}`
@@ -2415,6 +2564,7 @@ if (!window.MuestraLaboratorioController) {
       const codigosEntrada = new Set(entradas.map(x => x.codigo))
       const resultados = (cfg.resultados || []).filter(r => !codigosEntrada.has(r.codigo))
       const fmt = (v, dec) => (v === null || v === undefined ? "-" : this._emFormato(v, dec))
+      const esEct = e.tipoEnsayo === "ECT"
       const columnas = ["Muestra", "Identificación", "Determinación",
         ...entradas.map(x => esc(`${x.etiqueta}${x.unidad ? ` (${this._u(x.unidad)})` : ""}`)),
         ...resultados.map(x => esc(`${x.etiqueta}${x.unidad ? ` (${this._u(x.unidad)})` : ""}`)),
@@ -2444,15 +2594,15 @@ if (!window.MuestraLaboratorioController) {
           i === 0 ? `N.º ${mu.numero}` : "",
           i === 0 ? esc(ident.join(" · ") || "-") : "",
           esc(this._emEtiquetaDet(cfg, d.numero)),
-          ...entradas.map(x => esc(d.valores?.[x.codigo] ?? "-")),
-          ...resultados.map(x => fmt(d.resultados?.[x.codigo], x.decimales ?? 2)),
+          ...entradas.map(x => esc(this._fmtLab(d.valores?.[x.codigo], esEct && x.codigo === "fuerza"))),
+          ...resultados.map(x => esEct && x.codigo === "fuerza" ? esc(this._fmtLab(d.resultados?.[x.codigo], true)) : fmt(d.resultados?.[x.codigo], x.decimales ?? 2)),
           d.valida === false ? esc(`No válida: ${d.motivoInvalida || "-"}`) : "Válida",
         ]))
         if (dets.length === 0) filas.push([`N.º ${mu.numero}`, esc(ident.join(" · ") || "-"), "Sin determinaciones", ...vacias()])
         const promedio = mu.completa && mu.promedio !== null && mu.promedio !== undefined
           ? `Promedio muestra N.º ${mu.numero}: ${fmt(mu.promedio, cfg.decimales ?? 2)} ${this._u(mu.unidad || cfg.unidad)}${this._emTextoCantidad(cfg, mu.determinacionesValidas)}`
           : `Muestra N.º ${mu.numero} incompleta (sin promedio)`
-        filas.push(["", "", `<b>${esc(promedio)}</b>${mu.completa ? this._emTextoOtros(cfg, mu.otrosPromedios) : ""}`, ...vacias().slice(0, -1), esc(`Cumplimiento: ${mu.cumplimiento || "-"}`)])
+        filas.push(["", `<b>${esc(promedio)}</b>${mu.completa ? this._emTextoOtros(cfg, mu.otrosPromedios) : ""}`, "", ...vacias().slice(0, -1), esc(`Cumplimiento: ${mu.cumplimiento || "-"}`)])
       }
       // preescapada: celdas y columnas ya salen escapadas (algunas llevan <b> legítimo); el título se escapa acá.
       return { titulo: esc(`${titulo || e.tipoEnsayo} — ${this._metaEnsayo(e)}`), columnas, filas, preescapada: true }
@@ -2463,7 +2613,8 @@ if (!window.MuestraLaboratorioController) {
     _escaparTablaInforme(t) {
       if (t.preescapada) return t
       const esc = v => this._esc(v)
-      return { titulo: esc(t.titulo), columnas: t.columnas.map(esc), filas: t.filas.map(f => f.map(esc)) }
+      // Regla común de 2 decimales para toda celda numérica (los textos y los números ya formateados no cambian).
+      return { titulo: esc(t.titulo), columnas: t.columnas.map(esc), filas: t.filas.map(f => f.map(v => esc(window.FormatoNumero.celda(v)))) }
     }
 
     // Agrupa las bobinas muestreadas (Punto 11) en las 3 columnas fijas del REG-LAB-04
@@ -2481,7 +2632,7 @@ if (!window.MuestraLaboratorioController) {
 
     _celdaBobinas(lista, campo) {
       if (!lista || !lista.length) return "-"
-      return lista.map(b => (b[campo] ?? "-")).join(" / ")
+      return lista.map(b => (campo === "lote" ? (b[campo] ?? "-") : this._fmtLab(b[campo]))).join(" / ")
     }
 
     // Humedad/Gramaje/Espesor de SUSTRATOS (Hoja 1): columnas fijas ONDA/LINER/CARTULINA, igual
@@ -2544,7 +2695,7 @@ if (!window.MuestraLaboratorioController) {
           ["Cara", ...cols.map(c => c.p?.cara || "-")],
           ["Peso inicial (g)", ...cols.map(c => c.p?.pesoInicial ?? "-")],
           ["Peso final (g)", ...cols.map(c => c.p?.pesoFinal ?? "-")],
-          ["Seg.", ...cols.map(c => c.p?.tiempo || "-")],
+          ["Seg.", ...cols.map(c => (c.p?.tiempo ? String(c.p.tiempo) : "-"))],
           ["Resultado (g/m²)", ...cols.map(c => c.p?.resultado ?? "-")],
         ]
       }
@@ -2556,7 +2707,7 @@ if (!window.MuestraLaboratorioController) {
       const cols = [{ label: "ONDA", p: d.p1 }, { label: "LINER", p: d.p2 }]
       if (d.p3) cols.push({ label: "Adicional", p: d.p3 })
       return {
-        titulo: `5. RCT (lbf) — ${this._metaEnsayo(e)} · Promedio fuerza: ${d.promedioForce ?? "-"} · Promedio resistencia: ${d.promedioStrength ?? "-"}`,
+        titulo: `5. RCT (lbf) — ${this._metaEnsayo(e)} · Promedio fuerza: ${this._fmtLab(d.promedioForce)} · Promedio resistencia: ${this._fmtLab(d.promedioStrength)}`,
         columnas: ["", ...cols.map(c => c.label)],
         filas: [
           ["Lote de bobina de origen", ...cols.map(c => c.p?.bobina || "-")],
@@ -2571,7 +2722,7 @@ if (!window.MuestraLaboratorioController) {
       const d = e.detalle || {}
       const probetas = [d.p1, d.p2, d.p3].filter(Boolean)
       return {
-        titulo: `5. FCT (lbf) — ${this._metaEnsayo(e)} · Promedio fuerza: ${d.promedioForce ?? "-"} · Promedio resistencia: ${d.promedioStrength ?? "-"}`,
+        titulo: `5. FCT (lbf) — ${this._metaEnsayo(e)} · Promedio fuerza: ${this._fmtLab(d.promedioForce)} · Promedio resistencia: ${this._fmtLab(d.promedioStrength)}`,
         columnas: ["", ...probetas.map((_, i) => `M${i + 1}`)],
         filas: [
           ["Fuerza (lbf)", ...probetas.map(p => p.force ?? "-")],
@@ -2584,10 +2735,10 @@ if (!window.MuestraLaboratorioController) {
       const d = e.detalle || {}
       const probetas = [d.p1, d.p2, d.p3, d.p4, d.p5].filter(Boolean)
       return {
-        titulo: `4. ECT (lbf) — ${this._metaEnsayo(e)} · Promedio fuerza: ${d.promedioForce ?? "-"} · Promedio resistencia: ${d.promedioStrengthLbfM ?? "-"} lbf/m (${d.promedioStrengthLbIn ?? "-"} lb/pulg)`,
+        titulo: `4. ECT (lbf) — ${this._metaEnsayo(e)} · Promedio fuerza: ${this._fmtLab(d.promedioForce, true)} · Promedio resistencia: ${this._fmtLab(d.promedioStrengthLbfM)} lbf/m (${this._fmtLab(d.promedioStrengthLbIn)} lb/pulg)`,
         columnas: ["", ...probetas.map((_, i) => `M${i + 1}`)],
         filas: [
-          ["Fuerza (lbf)", ...probetas.map(p => p.force ?? "-")],
+          ["Fuerza (lbf)", ...probetas.map(p => this._fmtLab(p.force, true))],
           ["Resistencia (lbf/m)", ...probetas.map(p => p.strength ?? "-")],
         ]
       }
@@ -2597,7 +2748,7 @@ if (!window.MuestraLaboratorioController) {
       const d = e.detalle || {}
       const cajas = [d.c1, d.c2, d.c3].filter(Boolean)
       return {
-        titulo: `6. BCT (lbf) — ${this._metaEnsayo(e)} · Promedio: ${d.promedioLbf ?? "-"} lbf${d.motivoMenos3 ? ` · Motivo <3 cajas: ${d.motivoMenos3}` : ""}`,
+        titulo: `6. BCT (lbf) — ${this._metaEnsayo(e)} · Promedio: ${this._fmtLab(d.promedioLbf)} lbf${d.motivoMenos3 ? ` · Motivo <3 cajas: ${d.motivoMenos3}` : ""}`,
         columnas: ["", ...cajas.map((_, i) => `M${i + 1}`)],
         filas: [
           ["Largo (mm)", ...cajas.map(c => c.largo ?? "-")],
@@ -2693,12 +2844,12 @@ if (!window.MuestraLaboratorioController) {
 
       const filas = Object.keys(d)
         .filter(k => !excluir.has(k) && d[k] !== null && d[k] !== undefined && d[k] !== "" && typeof d[k] !== "object")
-        .map(k => [etiquetas[k] || k, d[k]])
+        .map(k => [etiquetas[k] || k, ["velocidadRpm", "tiempoMinutos"].includes(k) ? String(d[k]) : d[k]])
 
       // Sólidos totales: 3 determinaciones anidadas (d1/d2/d3), no capturadas por el filtro plano de arriba.
       ;["d1", "d2", "d3"].forEach((key, i) => {
         const det = d[key]
-        if (det) filas.push([`Determinación ${i + 1} (m1/m2/m3)`, `${det.m1 ?? "-"} / ${det.m2 ?? "-"} / ${det.m3 ?? "-"}`])
+        if (det) filas.push([`Determinación ${i + 1} (m1/m2/m3)`, `${this._fmtLab(det.m1)} / ${this._fmtLab(det.m2)} / ${this._fmtLab(det.m3)}`])
       })
 
       return {
@@ -3143,8 +3294,17 @@ if (!window.MuestraLaboratorioController) {
       return Number.isFinite(n) ? n : null
     }
 
+    // Visualización: regla común de 2 decimales (FormatoNumero). `dec` (decimales de cálculo de la API) ya no
+    // cambia lo que se muestra; los valores guardados y los cálculos siguen con su precisión.
     _emFormato(v, dec) {
-      return Number(v).toLocaleString("es-CL", { minimumFractionDigits: dec, maximumFractionDigits: dec })
+      return window.FormatoNumero.dos(v) ?? String(v)
+    }
+
+    // Valor ingresado/medido para mostrar: número → 2 decimales; fuerza ECT → su regla propia; texto → tal cual.
+    _fmtLab(v, esFuerzaEct = false) {
+      if (v === null || v === undefined || v === "") return "-"
+      const f = esFuerzaEct ? window.FormatoNumero.ectFuerza(v) : window.FormatoNumero.dos(v)
+      return f ?? v
     }
 
     _emEtiquetaDet(cfg, numero) {

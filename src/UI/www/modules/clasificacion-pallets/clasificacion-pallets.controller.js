@@ -1,5 +1,6 @@
 // Clasificación de Pallets (solo INNPACK). Consume api/pallets de la API `calidad` a través de las acciones clasificacionPallets.*.
-// Las clasificaciones son eventos inmutables: aquí solo se consultan y, con permiso, se ANULAN (lógicamente, con motivo).
+// Las clasificaciones son eventos inmutables: aquí se consultan y, con permiso, se ANULAN (lógicamente, con motivo), se
+// RECLASIFICAN de AZUL a ROJO o VERDE (total o parcial; el saldo conserva AZUL) y se les agregan fotografías.
 // Los colores AZUL/ROJO/VERDE siempre se muestran junto a su texto.
 if (!window.ClasificacionPalletsController) {
   window.ClasificacionPalletsController = class ClasificacionPalletsController {
@@ -7,7 +8,10 @@ if (!window.ClasificacionPalletsController) {
       AZUL: { clase: "cp-azul", nombre: "Azul", sig: "en revisión", hex: "#2563eb" },
       ROJO: { clase: "cp-rojo", nombre: "Rojo", sig: "rechazo", hex: "#dc2626" },
       VERDE: { clase: "cp-verde", nombre: "Verde", sig: "conforme", hex: "#16a34a" },
+      PARCIAL: { clase: "cp-parcial", nombre: "Parcial", sig: "clasificación parcial", hex: "#d97706" },
     }
+    static MAX_FOTOS = 10
+    static MAX_BYTES_FOTO = 25 * 1024 * 1024
     static LIMITE = 25
     static LIMITE_EXPORT = 200
     static MAX_PAGINAS_EXPORT = 200
@@ -97,6 +101,21 @@ if (!window.ClasificacionPalletsController) {
       return conHora && m[4] ? `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}` : `${m[3]}-${m[2]}-${m[1]}`
     }
 
+    // Estado del pallet: el color registrado o, si se reclasificó, el resultante (PARCIAL con varias cantidades).
+    badgeEstado(i) {
+      const estado = i.estado || i.color
+      return estado === i.color ? this.badge(i.color) : `${this.badge(estado)}<div class="cp-sub">antes ${this.esc(ClasificacionPalletsController.COLORES[i.color]?.nombre || i.color)}</div>`
+    }
+
+    // "Azul 700 · Rojo 300" con las cantidades conocidas; null = cantidad desconocida (FPS no la informó).
+    textoCantidades(i) {
+      const q = i.cantidades
+      if (!q) return ""
+      return [["AZUL", q.azul], ["ROJO", q.rojo], ["VERDE", q.verde]]
+        .filter(([k, n]) => (k === "AZUL" ? i.estado === "PARCIAL" && (n === null || n > 0) : n !== null && n > 0) || (n === null && (i.reclasificaciones || []).some(r => !r.anulado && r.colorDestino === k)))
+        .map(([k, n]) => `${ClasificacionPalletsController.COLORES[k].nombre} ${n === null ? "(cantidad sin dato en FPS)" : this.num(n)}`).join(" · ")
+    }
+
     badge(color) {
       const c = ClasificacionPalletsController.COLORES[color]
       return c ? `<span class="cp-badge ${c.clase}">${c.nombre}</span>` : `<span class="cp-estado">${this.esc(color)}</span>`
@@ -132,7 +151,7 @@ if (!window.ClasificacionPalletsController) {
 
     bindEventos() {
       this._onClick = e => {
-        const t = e.target.closest("[data-cp-vista],[data-cp-periodo],[data-cp-color],[data-cp-pag],[data-cp-fila],[data-cp-foto],[data-cp-quitar],[data-cp-anular],[data-cp-anular-ok],[data-cp-anular-no],[data-cp-cerrar],[data-cp-accion],#cpBtnActualizar,#cpBtnExportar,#cpBtnLimpiar,#cpOverlay")
+        const t = e.target.closest("[data-cp-vista],[data-cp-periodo],[data-cp-color],[data-cp-pag],[data-cp-fila],[data-cp-foto],[data-cp-quitar],[data-cp-anular],[data-cp-anular-ok],[data-cp-anular-no],[data-cp-cerrar],[data-cp-accion],[data-cp-reclas],[data-cp-reclas-anular],#cpBtnActualizar,#cpBtnExportar,#cpBtnLimpiar,#cpOverlay")
         if (!t) return
         if (t.dataset.cpVista) return this.cambiarVista(t.dataset.cpVista)
         if (t.dataset.cpPeriodo !== undefined) return this.cambiarPeriodo(Number(t.dataset.cpPeriodo))
@@ -143,6 +162,9 @@ if (!window.ClasificacionPalletsController) {
         if (t.dataset.cpAnular) return this.abrirFormAnular(Number(t.dataset.cpAnular))
         if (t.dataset.cpAnularNo !== undefined) return this.cerrarFormAnular()
         if (t.dataset.cpAnularOk) return this.confirmarAnular(Number(t.dataset.cpAnularOk))
+        if (t.dataset.cpReclas) return this.confirmarReclasificar(Number(t.dataset.cpReclas))
+        if (t.dataset.cpReclasAnular) return this.anularReclasificacion(Number(t.dataset.cpReclasAnular))
+        if (t.dataset.cpAccion === "fotos") return this.$("cpFotosInput")?.click()
         if (t.dataset.cpAccion === "limpiar") return this.limpiar()
         if (t.dataset.cpAccion === "todo") return this.cambiarPeriodo(0)
         if (t.dataset.cpAccion === "reintentar") return this.cargar()
@@ -229,6 +251,9 @@ if (!window.ClasificacionPalletsController) {
       this._root.querySelectorAll("[data-cp-vista]").forEach(b => b.classList.toggle("active", b.dataset.cpVista === f.vista))
       this._root.querySelectorAll("[data-cp-periodo]").forEach(b => b.classList.toggle("active", f.periodo !== null && Number(b.dataset.cpPeriodo) === f.periodo))
       this._root.querySelectorAll("[data-cp-color]").forEach(b => b.classList.toggle("active", b.dataset.cpColor === f.color))
+      // PARCIAL es un estado del pallet (vista de vigentes), no un color registrado en un evento.
+      const chipParcial = this._root.querySelector('[data-cp-color="PARCIAL"]')
+      if (chipParcial) chipParcial.hidden = f.vista !== "vigentes"
       this.$("cpProceso").value = f.procesoId
       this.$("cpMaquina").value = f.maquinaId
       const chk = this.$("cpAnuladas")
@@ -348,6 +373,8 @@ if (!window.ClasificacionPalletsController) {
       set("cpKAzulSub", resumen ? `${this.pct(t.azul, total)} del total` : "")
       set("cpKRojo", resumen ? this.num(t.rojo) : "—")
       set("cpKRojoSub", resumen ? `${this.pct(t.rojo, total)} del total` : "")
+      set("cpKParcial", resumen ? this.num(t.parcial) : "—")
+      set("cpKParcialSub", resumen ? (this.filtros.vista === "vigentes" ? `${this.pct(t.parcial, total)} del total` : "solo en vigentes") : "")
 
       const pareto = this.armarPareto(defectos)
       set("cpKDefecto", pareto.length ? pareto[0].nombre : (defectos ? "Sin defectos" : "—"))
@@ -388,6 +415,7 @@ if (!window.ClasificacionPalletsController) {
         { label: `${C.AZUL.nombre} (${C.AZUL.sig})`, data: datos.map(d => Number(d.azul || 0)), backgroundColor: C.AZUL.hex, borderRadius: 3 },
         { label: `${C.ROJO.nombre} (${C.ROJO.sig})`, data: datos.map(d => Number(d.rojo || 0)), backgroundColor: C.ROJO.hex, borderRadius: 3 },
         { label: `${C.VERDE.nombre} (${C.VERDE.sig})`, data: datos.map(d => Number(d.verde || 0)), backgroundColor: C.VERDE.hex, borderRadius: 3 },
+        ...(datos.some(d => Number(d.parcial || 0) > 0) ? [{ label: `${C.PARCIAL.nombre} (${C.PARCIAL.sig})`, data: datos.map(d => Number(d.parcial || 0)), backgroundColor: C.PARCIAL.hex, borderRadius: 3 }] : []),
       ]
     }
 
@@ -526,7 +554,7 @@ if (!window.ClasificacionPalletsController) {
       return `<tr class="cp-fila ${i.anulado ? "cp-anulada" : ""}" data-cp-fila="${i.id}" tabindex="0">
         <td>${foto}</td>
         <td><span class="cp-pallet">${this.esc(i.palletCodigo)}</span></td>
-        <td>${this.badge(i.color)}</td>
+        <td>${this.badgeEstado(i)}</td>
         <td class="cp-wrap"><strong>${this.esc(np || "—")}</strong><div class="cp-sub">${this.esc(fps.producto || "")}</div></td>
         <td class="cp-wrap">${this.esc(proceso || "—")}<div class="cp-sub">${this.esc(maquina)}</div></td>
         <td>${this.esc(insp.inspector || "—")}</td>
@@ -612,15 +640,19 @@ if (!window.ClasificacionPalletsController) {
             ${h.observacion ? `<div>${this.esc(h.observacion)}</div>` : ""}
             ${(h.defectos || []).length ? `<div>${h.defectos.map(x => `<span class="cp-defecto">${this.esc(x.nombre)}</span>`).join("")}</div>` : ""}
             ${foto}
+            ${(h.reclasificaciones || []).map(r => this.lineaReclasificacion(r, false)).join("")}
             ${h.anulado ? `<div class="cp-sub">Anulada ${this.fecha(h.anuladoEn)} por ${this.esc(h.anuladoPor || "—")}: «${this.esc(h.motivoAnulacion || "sin motivo")}»</div>` : (this.puedeAnular() ? `<button type="button" class="cp-link" data-requiere-editar data-cp-anular="${h.id}">Anular esta clasificación</button>` : "")}
             <div class="cp-anular-slot"></div>
           </div>
         </li>`
       }).join("")
 
-      this.$("cpDrawer").innerHTML = `${this.drawerCabecera(i.palletCodigo, i.color)}
+      this._detalle = i
+      this.$("cpDrawer").innerHTML = `${this.drawerCabecera(i.palletCodigo, i.estado || i.color)}
         <div class="cp-d-body">
           ${hero}
+          ${this.seccionClasificacion(i)}
+          ${this.seccionFotos(i)}
           <div class="cp-d-sec"><h4>Producto y trazabilidad</h4>
             <div class="cp-d-grid">
               ${dato("NP", insp.np || fps.npInnpack)}${dato("Orden de fabricación", fps.ordenFabricacion)}
@@ -637,6 +669,147 @@ if (!window.ClasificacionPalletsController) {
           ${i.observacion ? `<div class="cp-d-sec"><h4>Observación</h4><div class="cp-d-obs">${this.esc(i.observacion)}</div></div>` : ""}
           <div class="cp-d-sec"><h4>Historial del pallet (${hist.length})</h4><ul class="cp-timeline">${timeline || '<li class="cp-sub">Sin historial</li>'}</ul></div>
         </div>`
+      this.activarFormReclasificar()
+      this.activarFotos()
+    }
+
+    /* ─────────────── reclasificación ─────────────── */
+
+    lineaReclasificacion(r, conAccion) {
+      const C = ClasificacionPalletsController.COLORES
+      const cant = r.cantidad === null ? "todo el pallet" : `${this.num(r.cantidad)} un.`
+      const texto = `${C.AZUL.nombre} → ${C[r.colorDestino]?.nombre || r.colorDestino}: ${cant} · ${this.fecha(r.creadoEn)} · ${this.esc(r.creadoPor || "—")} · «${this.esc(r.motivo)}»`
+      if (r.anulado) return `<div class="cp-sub cp-reclas-anulada">${texto} — anulada ${this.fecha(r.anuladoEn)} por ${this.esc(r.anuladoPor || "—")}: «${this.esc(r.motivoAnulacion || "")}»</div>`
+      return `<div class="cp-reclas-linea">${texto}${conAccion ? ` <button type="button" class="cp-link" data-requiere-editar data-cp-reclas-anular="${r.id}">Anular</button>` : ""}</div>`
+    }
+
+    // Estado, cantidades por color y formulario de reclasificación (solo la clasificación AZUL vigente con saldo).
+    seccionClasificacion(i) {
+      const reclas = i.reclasificaciones || []
+      const cantidades = this.textoCantidades(i)
+      const saldo = i.saldoAzul
+      const puede = this.puedeAnular() && i.vigente && !i.anulado && i.color === "AZUL" && (saldo === null || saldo > 0)
+      const form = !puede ? "" : `<div class="cp-reclas-form" id="cpReclasForm">
+          <div class="cp-reclas-fila">
+            <label>Pasar a <select id="cpReclasDestino"><option value="ROJO">Rojo · rechazo</option><option value="VERDE">Verde · conforme</option></select></label>
+            <label><input type="radio" name="cpReclasAlcance" value="TOTAL" checked> Total${saldo !== null ? ` (${this.num(saldo)} un.)` : ""}</label>
+            <label><input type="radio" name="cpReclasAlcance" value="PARCIAL" ${saldo === null ? "disabled" : ""}> Parcial</label>
+            <input type="number" id="cpReclasCantidad" min="0.01" step="0.01" ${saldo !== null ? `max="${saldo}"` : ""} placeholder="Cantidad" disabled aria-label="Cantidad a reclasificar">
+          </div>
+          ${saldo === null ? '<div class="cp-sub">FPS no informa la cantidad de este pallet: solo se puede reclasificar completo.</div>' : `<div class="cp-sub">Lo que no se reclasifica sigue en Azul. Saldo en Azul: ${this.num(saldo)} un.</div>`}
+          <textarea id="cpReclasMotivo" maxlength="250" placeholder="Motivo (obligatorio)" aria-label="Motivo de la reclasificación"></textarea>
+          <div class="cp-err" role="alert" id="cpReclasErr"></div>
+          <div class="cp-anular-acciones"><button type="button" class="btn-primary" data-requiere-editar data-cp-reclas="${i.id}">Reclasificar</button></div>
+        </div>`
+      if (!reclas.length && !form) return ""
+      return `<div class="cp-d-sec"><h4>Clasificación del pallet</h4>
+          ${cantidades ? `<div class="cp-cantidades">${cantidades}</div>` : ""}
+          ${reclas.length ? `<div class="cp-reclas-lista">${reclas.map(r => this.lineaReclasificacion(r, this.puedeAnular() && i.vigente && !i.anulado)).join("")}</div>` : ""}
+          ${form}
+        </div>`
+    }
+
+    activarFormReclasificar() {
+      const form = this.$("cpDrawer")?.querySelector("#cpReclasForm")
+      if (!form) return
+      const cant = form.querySelector("#cpReclasCantidad")
+      form.querySelectorAll('[name="cpReclasAlcance"]').forEach(r => r.addEventListener("change", () => {
+        cant.disabled = form.querySelector('[name="cpReclasAlcance"]:checked').value !== "PARCIAL"
+        if (!cant.disabled) cant.focus()
+      }))
+    }
+
+    async confirmarReclasificar(id) {
+      const form = this.$("cpDrawer").querySelector("#cpReclasForm")
+      const err = form.querySelector("#cpReclasErr")
+      const parcial = form.querySelector('[name="cpReclasAlcance"]:checked').value === "PARCIAL"
+      const motivo = form.querySelector("#cpReclasMotivo").value.trim()
+      const colorDestino = form.querySelector("#cpReclasDestino").value
+      const saldo = this._detalle?.saldoAzul
+      let cantidad = null
+      if (parcial) {
+        cantidad = Number(form.querySelector("#cpReclasCantidad").value)
+        if (!(cantidad > 0) || Math.round(cantidad * 100) !== cantidad * 100) { err.textContent = "Indica una cantidad mayor que 0 (hasta 2 decimales)."; return }
+        if (saldo !== null && saldo !== undefined && cantidad > saldo) { err.textContent = `La cantidad supera el saldo en Azul (${this.num(saldo)}).`; return }
+      }
+      if (!motivo) { err.textContent = "Debes indicar el motivo de la reclasificación."; return }
+      const btn = form.querySelector("[data-cp-reclas]")
+      btn.disabled = true
+      btn.textContent = "Reclasificando…"
+      const r = await this.llamar("clasificacionPallets.reclasificar", { id, colorDestino, cantidad, motivo })
+      if (!r.ok) { err.textContent = r.error; btn.disabled = false; btn.textContent = "Reclasificar"; return }
+      window.ToastExito?.mostrar(`Pallet reclasificado: ${ClasificacionPalletsController.COLORES[r.data?.estado]?.nombre || r.data?.estado || ""}`)
+      await this.refrescarDetalle(id)
+    }
+
+    async anularReclasificacion(idReclas) {
+      // Sin diálogos nativos (bloquean Photino): formulario en línea.
+      const linea = this.$("cpDrawer").querySelector(`[data-cp-reclas-anular="${idReclas}"]`)?.closest(".cp-reclas-linea")
+      if (!linea || linea.querySelector(".cp-anular-form")) return
+      linea.insertAdjacentHTML("beforeend", `<div class="cp-anular-form">
+          <div class="cp-sub">La reclasificación no se borra: queda anulada y su cantidad vuelve a Azul.</div>
+          <textarea maxlength="250" placeholder="Motivo de la anulación (obligatorio)" aria-label="Motivo de la anulación"></textarea>
+          <div class="cp-err" role="alert"></div>
+          <div class="cp-anular-acciones"><button type="button" class="cp-btn-peligro">Confirmar anulación</button></div>
+        </div>`)
+      const caja = linea.querySelector(".cp-anular-form")
+      caja.querySelector("textarea").focus()
+      caja.querySelector("button").addEventListener("click", async ev => {
+        ev.stopPropagation()
+        const m = caja.querySelector("textarea").value.trim()
+        if (!m) { caja.querySelector(".cp-err").textContent = "Debes indicar el motivo."; return }
+        const r = await this.llamar("clasificacionPallets.reclasificacion.anular", { id: idReclas, motivo: m })
+        if (!r.ok) { caja.querySelector(".cp-err").textContent = r.error; return }
+        window.ToastExito?.mostrar("Reclasificación anulada")
+        await this.refrescarDetalle(this._detalle?.id)
+      })
+    }
+
+    async refrescarDetalle(id) {
+      const seq = ++this._drawerSeq
+      const det = await this.llamar("clasificacionPallets.detalle", { id })
+      if (seq === this._drawerSeq && det.ok) this.pintarDetalle(det.data)
+      this.cargar()
+    }
+
+    /* ─────────────── fotografías agregadas desde QCC ─────────────── */
+
+    seccionFotos(i) {
+      const fotos = i.fotos || []
+      const puede = this.puedeAnular() && !i.anulado
+      if (!fotos.length && !puede) return ""
+      const miniaturas = fotos.map(f => `<figure class="cp-foto-qcc"><img loading="lazy" alt="${this.esc(f.nombre || "Fotografía")}" src="${this.esc(f.url)}" data-cp-foto="${this.esc(f.url)}"><figcaption>${this.fecha(f.subidoEn)} · ${this.esc(f.subidoPor || "—")}</figcaption></figure>`).join("")
+      return `<div class="cp-d-sec"><h4>Fotografías (${fotos.length})</h4>
+          ${fotos.length ? `<div class="cp-fotos-qcc">${miniaturas}</div>` : '<div class="cp-sub">Sin fotografías agregadas desde QCC.</div>'}
+          ${puede ? `<input type="file" id="cpFotosInput" accept="image/jpeg,image/png" multiple hidden>
+            <button type="button" class="btn-secondary" data-requiere-editar data-cp-accion="fotos">Agregar fotografías</button>
+            <span class="cp-sub">JPG o PNG, hasta ${ClasificacionPalletsController.MAX_FOTOS} por envío y 25 MB cada una.</span>
+            <div class="cp-err" role="alert" id="cpFotosErr"></div>` : ""}
+        </div>`
+    }
+
+    activarFotos() {
+      const input = this.$("cpDrawer")?.querySelector("#cpFotosInput")
+      if (input) input.addEventListener("change", () => this.subirFotos(input))
+    }
+
+    async subirFotos(input) {
+      const err = this.$("cpDrawer").querySelector("#cpFotosErr")
+      const archivos = [...(input.files || [])]
+      input.value = ""
+      if (!archivos.length) return
+      if (archivos.length > ClasificacionPalletsController.MAX_FOTOS) { err.textContent = `Máximo ${ClasificacionPalletsController.MAX_FOTOS} fotografías por envío.`; return }
+      const malo = archivos.find(a => !/^image\/(jpeg|png)$/.test(a.type) || a.size > ClasificacionPalletsController.MAX_BYTES_FOTO)
+      if (malo) { err.textContent = `"${malo.name}" no es JPG/PNG o supera 25 MB.`; return }
+      err.textContent = "Subiendo fotografías…"
+      const leer = a => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => mal(new Error(`No se pudo leer "${a.name}"`)); r.readAsDataURL(a) })
+      try {
+        const fotos = await Promise.all(archivos.map(async a => ({ nombre: a.name, base64: await leer(a) })))
+        const r = await this.llamar("clasificacionPallets.fotos.agregar", { id: this._detalle.id, fotos })
+        if (!r.ok) { err.textContent = r.error; return }
+        window.ToastExito?.mostrar(`${fotos.length} fotografía(s) agregada(s)`)
+        await this.refrescarDetalle(this._detalle.id)
+      } catch (e) { err.textContent = e.message }
     }
 
     abrirFormAnular(id) {
@@ -670,10 +843,7 @@ if (!window.ClasificacionPalletsController) {
       const r = await this.llamar("clasificacionPallets.anular", { id, motivo })
       if (!r.ok) { err.textContent = r.error; btn.disabled = false; btn.textContent = "Confirmar anulación"; return }
       window.ToastExito?.mostrar("Clasificación anulada")
-      const seq = ++this._drawerSeq
-      const det = await this.llamar("clasificacionPallets.detalle", { id })
-      if (seq === this._drawerSeq && det.ok) this.pintarDetalle(det.data)
-      this.cargar()
+      await this.refrescarDetalle(id)
     }
 
     /* ─────────────── foto ampliada ─────────────── */
@@ -725,14 +895,17 @@ if (!window.ClasificacionPalletsController) {
         }
         if (!filas.length) { this.mostrarError("No hay datos para exportar con los filtros actuales."); return }
 
-        const cab = ["ID", "Pallet", "Clasificación", "Estado", "Fecha clasificación", "NP", "Orden fabricación", "Cliente", "Código producto", "Producto", "Proceso", "Máquina", "Inspector", "Turno", "Defectos", "Observación", "Con foto", "Anulada el", "Anulada por", "Motivo anulación"]
+        const cab = ["ID", "Pallet", "Clasificación", "Estado del pallet", "Cantidades por color", "Reclasificaciones", "Estado", "Fecha clasificación", "NP", "Orden fabricación", "Cliente", "Código producto", "Producto", "Proceso", "Máquina", "Inspector", "Turno", "Defectos", "Observación", "Con foto", "Anulada el", "Anulada por", "Motivo anulación"]
         const linea = i => {
           const insp = i.inspeccion || {}, fps = i.fps || {}
           return [
-            i.id, i.palletCodigo, (ClasificacionPalletsController.COLORES[i.color]?.nombre || i.color), i.anulado ? "Anulada" : i.vigente ? "Vigente" : "Histórica",
+            i.id, i.palletCodigo, (ClasificacionPalletsController.COLORES[i.color]?.nombre || i.color),
+            (ClasificacionPalletsController.COLORES[i.estado || i.color]?.nombre || i.estado || i.color), this.textoCantidades(i),
+            (i.reclasificaciones || []).filter(r => !r.anulado).map(r => `${r.colorDestino} ${r.cantidad === null ? "total" : r.cantidad} (${this.fecha(r.creadoEn)}, ${r.creadoPor || "—"}: ${r.motivo})`).join("; "),
+            i.anulado ? "Anulada" : i.vigente ? "Vigente" : "Histórica",
             this.fecha(i.clasificadoEn), insp.np || fps.npInnpack || "", fps.ordenFabricacion || "", fps.cliente || "", fps.codigoProducto || "", fps.producto || "",
             insp.proceso || fps.proceso || "", insp.maquina || fps.maquina || "", insp.inspector || "", insp.turno || "",
-            (i.defectos || []).map(d => d.nombre).join(", "), i.observacion || "", i.fotoUrl ? "Sí" : "No",
+            (i.defectos || []).map(d => d.nombre).join(", "), i.observacion || "", i.fotoUrl || (i.fotos || []).length ? "Sí" : "No",
             i.anulado ? this.fecha(i.anuladoEn) : "", i.anulado ? (i.anuladoPor || "") : "", i.anulado ? (i.motivoAnulacion || "") : "",
           ]
         }

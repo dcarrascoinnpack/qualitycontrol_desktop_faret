@@ -123,6 +123,11 @@ if (!window.RegistrosControlController) {
           return
         }
 
+        if (e.target.closest?.("#thOrdenIdProceso")) {
+          this.alternarOrdenIdProceso()
+          return
+        }
+
         if (e.target.id === "btnExportarRegistrosControl") {
           this.exportarRegistrosControl()
           return
@@ -249,6 +254,28 @@ if (!window.RegistrosControlController) {
       ])
     }
 
+    // «ID de proceso»: filtro exacto y orden se resuelven en la API (una consulta, sin llamadas por fila).
+    filtrosIdProceso() {
+      const id = this.getVal("filtroIdProcesoRegistros").trim()
+      return {
+        ...(/^\d{1,18}$/.test(id) ? { idProcesoFps: id } : {}),
+        ...(this.ordenIdProceso ? { orden: this.ordenIdProceso } : {})
+      }
+    }
+
+    // Sin orden → ascendente → descendente → sin orden (fecha más reciente primero, como siempre).
+    alternarOrdenIdProceso() {
+      this.ordenIdProceso = !this.ordenIdProceso ? "idProcesoAsc" : this.ordenIdProceso === "idProcesoAsc" ? "idProcesoDesc" : null
+      const icono = document.getElementById("iconoOrdenIdProceso")
+      if (icono) icono.textContent = this.ordenIdProceso === "idProcesoAsc" ? "↑" : this.ordenIdProceso === "idProcesoDesc" ? "↓" : "↕"
+      this.page = 1
+      this.cargarDatos()
+    }
+
+    celdaIdProceso(valor) {
+      return valor ? this.escape(valor) : '<span style="color:#6b7280">No identificado</span>'
+    }
+
     idFiltroActivo() {
       if (this.deepLinkId) return this.deepLinkId
       const valor = this.getVal("filtroIdRegistros").trim()
@@ -281,7 +308,8 @@ if (!window.RegistrosControlController) {
           turno: this.getVal("filtroTurnoRegistros"),
           estado: this.getVal("filtroEstadoRegistros"),
           ...(idFiltro ? { id: idFiltro } : {}),
-          ...(esDesviacion ? { procesoId: this.deepLinkProcesoId, parametroId: this.deepLinkParametroId } : {})
+          ...(esDesviacion ? { procesoId: this.deepLinkProcesoId, parametroId: this.deepLinkParametroId } : {}),
+          ...this.filtrosIdProceso()
         }
 
         const res = await this.enviarConTimeout({
@@ -320,7 +348,7 @@ if (!window.RegistrosControlController) {
       if (!this.data.length) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="22">Sin registros para los filtros seleccionados</td>
+            <td colspan="23">Sin registros para los filtros seleccionados</td>
           </tr>
         `
         return
@@ -336,6 +364,7 @@ if (!window.RegistrosControlController) {
           <td>${this.escape(r.horaRegistro)}</td>
           <td>${this.escape(r.usuario)}</td>
           <td>${this.escape(r.proceso)}</td>
+          <td>${this.celdaIdProceso(r.idProcesoFps)}</td>
           <td>${this.escape(r.maquina)}</td>
           <td>${this.escape(r.np || "-")}</td>
           <td>${this.escape(r.codigoProducto || "-")}</td>
@@ -430,7 +459,7 @@ if (!window.RegistrosControlController) {
 
       tbody.innerHTML = `
         <tr>
-          <td colspan="20">Cargando registros...</td>
+          <td colspan="23">Cargando registros...</td>
         </tr>
       `
     }
@@ -441,7 +470,7 @@ if (!window.RegistrosControlController) {
 
       tbody.innerHTML = `
         <tr>
-          <td colspan="20">Error: ${this.escape(message)}</td>
+          <td colspan="23">Error: ${this.escape(message)}</td>
         </tr>
       `
     }
@@ -502,6 +531,7 @@ if (!window.RegistrosControlController) {
         "fechaHastaRegistros",
         "filtroNpRegistros",
         "filtroIdRegistros",
+        "filtroIdProcesoRegistros",
         "filtroTurnoRegistros",
         "filtroEstadoRegistros"
       ].forEach(id => {
@@ -605,6 +635,7 @@ if (!window.RegistrosControlController) {
         "fechaHastaRegistros",
         "filtroNpRegistros",
         "filtroIdRegistros",
+        "filtroIdProcesoRegistros",
         "filtroTurnoRegistros",
         "filtroEstadoRegistros"
       ].some(id => this.getVal(id).trim() !== "")
@@ -625,7 +656,8 @@ if (!window.RegistrosControlController) {
           turno: this.getVal("filtroTurnoRegistros"),
           estado: this.getVal("filtroEstadoRegistros"),
           ...(idFiltro ? { id: idFiltro } : {}),
-          ...(esDesviacion ? { procesoId: this.deepLinkProcesoId, parametroId: this.deepLinkParametroId } : {})
+          ...(esDesviacion ? { procesoId: this.deepLinkProcesoId, parametroId: this.deepLinkParametroId } : {}),
+          ...this.filtrosIdProceso()
         }
       })
 
@@ -663,7 +695,8 @@ if (!window.RegistrosControlController) {
           turno: this.getVal("filtroTurnoRegistros"),
           estado: this.getVal("filtroEstadoRegistros"),
           ...(idFiltro ? { id: idFiltro } : {}),
-          ...(esDesviacion ? { procesoId: this.deepLinkProcesoId, parametroId: this.deepLinkParametroId } : {})
+          ...(esDesviacion ? { procesoId: this.deepLinkProcesoId, parametroId: this.deepLinkParametroId } : {}),
+          ...this.filtrosIdProceso()
         }
       })
 
@@ -702,6 +735,9 @@ if (!window.RegistrosControlController) {
       }
       if (id) partes.push(`ID: ${id}`)
       if (np) partes.push(`NP: ${np}`)
+      const idProceso = this.getVal("filtroIdProcesoRegistros").trim()
+      if (idProceso) partes.push(`ID de proceso: ${idProceso}`)
+      if (this.ordenIdProceso) partes.push(`Orden: ID de proceso ${this.ordenIdProceso === "idProcesoAsc" ? "ascendente" : "descendente"}`)
       if (turnoSel?.value) partes.push(`Turno: ${turnoSel.options[turnoSel.selectedIndex].text}`)
       if (estado) partes.push(`Estado: ${estado}`)
       if (desde) partes.push(`Fecha desde: ${desde}`)
@@ -725,6 +761,7 @@ if (!window.RegistrosControlController) {
             <th>Hora</th>
             <th>Usuario</th>
             <th>Proceso</th>
+            <th>ID de proceso</th>
             <th>Máquina</th>
             <th>NP</th>
             <th>Código Producto</th>
@@ -751,6 +788,7 @@ if (!window.RegistrosControlController) {
               <td>${this.escape(r.horaRegistro)}</td>
               <td>${this.escape(r.usuario)}</td>
               <td>${this.escape(r.proceso)}</td>
+              <td>${this.escape(r.idProcesoFps || "No identificado")}</td>
               <td>${this.escape(r.maquina)}</td>
               <td>${this.escape(r.np || "-")}</td>
               <td>${this.escape(r.codigoProducto || "-")}</td>

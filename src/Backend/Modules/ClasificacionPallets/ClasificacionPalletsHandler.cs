@@ -11,12 +11,15 @@ namespace QualityControlCenter.Modules.ClasificacionPallets
     // móvil registra en las inspecciones. Passthrough delgado hacia api/pallets de la API `calidad` (JWT de la sesión INNPACK):
     // las reglas (eventos inmutables, vigente, validación del color, roles que pueden anular) viven ÚNICAMENTE en esa API.
     // Aquí solo se mapea acción → ruta, se valida y acota lo que viaja y se rechaza cualquier sesión que no sea INNPACK.
-    // Acciones: .list / .resumen / .defectos / .detalle (lectura) y .anular (escritura; exige EDITAR en el módulo).
+    // Acciones: .list / .resumen / .defectos / .detalle (lectura) y .anular / .reclasificar / .reclasificacion.anular /
+    // .fotos.agregar (escritura; exigen EDITAR en el módulo). La regla de saldo y transición vive en la API.
     public class ClasificacionPalletsHandler
     {
         private const string Base = "pallets/";
         private static readonly Regex FechaRegex = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
-        private static readonly HashSet<string> Colores = new() { "AZUL", "ROJO", "VERDE" };
+        private static readonly HashSet<string> Colores = new() { "AZUL", "ROJO", "VERDE", "PARCIAL" };
+        private const int MaxFotos = 10;
+        private const int MaxBytesFoto = 25 * 1024 * 1024;
         private static readonly string[] CamposEnteros = { "procesoId", "maquinaId", "usuarioId", "defectoId" };
         private const int MaxTexto = 60;
         private const int MaxMotivo = 250;
@@ -67,6 +70,63 @@ namespace QualityControlCenter.Modules.ClasificacionPallets
                         if (motivo.Length > MaxMotivo)
                             return Error($"El motivo no puede superar {MaxMotivo} caracteres.");
                         return Respuesta(await _client.PostJsonAsync($"{Base}clasificaciones/{idAnular}/anular", new { motivo }));
+
+                    case "clasificacionPallets.reclasificar":
+                    {
+                        if (!TryId(data, out var idReclas))
+                            return Error("Identificador inválido");
+                        var destino = Texto(data, "colorDestino")?.Trim().ToUpperInvariant();
+                        if (destino != "ROJO" && destino != "VERDE")
+                            return Error("El color de destino debe ser ROJO o VERDE.");
+                        var motivoR = Texto(data, "motivo")?.Trim();
+                        if (string.IsNullOrEmpty(motivoR) || motivoR.Length > MaxMotivo)
+                            return Error($"Indica el motivo (hasta {MaxMotivo} caracteres).");
+                        // Sin cantidad = total del saldo AZUL. La cantidad viaja como número (JsonElement), nunca como texto.
+                        decimal? cantidad = null;
+                        if (data.TryGetProperty("cantidad", out var cv) && cv.ValueKind != JsonValueKind.Null)
+                        {
+                            if (cv.ValueKind != JsonValueKind.Number || !cv.TryGetDecimal(out var dc) || dc <= 0)
+                                return Error("La cantidad debe ser un número mayor que 0.");
+                            cantidad = dc;
+                        }
+                        return Respuesta(await _client.PostJsonAsync($"{Base}clasificaciones/{idReclas}/reclasificar", new { colorDestino = destino, cantidad, motivo = motivoR }));
+                    }
+
+                    case "clasificacionPallets.reclasificacion.anular":
+                    {
+                        if (!TryId(data, out var idRa))
+                            return Error("Identificador inválido");
+                        var motivoA = Texto(data, "motivo")?.Trim();
+                        if (string.IsNullOrEmpty(motivoA) || motivoA.Length > MaxMotivo)
+                            return Error($"Indica el motivo (hasta {MaxMotivo} caracteres).");
+                        return Respuesta(await _client.PostJsonAsync($"{Base}reclasificaciones/{idRa}/anular", new { motivo = motivoA }));
+                    }
+
+                    case "clasificacionPallets.fotos.agregar":
+                    {
+                        if (!TryId(data, out var idFotos))
+                            return Error("Identificador inválido");
+                        if (!data.TryGetProperty("fotos", out var fotosEl) || fotosEl.ValueKind != JsonValueKind.Array || fotosEl.GetArrayLength() == 0)
+                            return Error("Selecciona al menos una fotografía.");
+                        if (fotosEl.GetArrayLength() > MaxFotos)
+                            return Error($"Máximo {MaxFotos} fotografías por envío.");
+                        var archivos = new List<(string, byte[], string)>();
+                        foreach (var f in fotosEl.EnumerateArray())
+                        {
+                            var nombre = f.ValueKind == JsonValueKind.Object && f.TryGetProperty("nombre", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "foto" : "foto";
+                            var b64 = f.ValueKind == JsonValueKind.Object && f.TryGetProperty("base64", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
+                            byte[] bytes;
+                            try { bytes = Convert.FromBase64String(b64 ?? ""); }
+                            catch (FormatException) { return Error($"La fotografía \"{nombre}\" no se pudo leer."); }
+                            if (bytes.Length == 0 || bytes.Length > MaxBytesFoto)
+                                return Error($"La fotografía \"{nombre}\" está vacía o supera 25 MB.");
+                            var mime = EsJpeg(bytes) ? "image/jpeg" : EsPng(bytes) ? "image/png" : null;
+                            if (mime == null)
+                                return Error($"\"{nombre}\" no es una fotografía JPG o PNG.");
+                            archivos.Add((nombre.Length > 200 ? nombre[..200] : nombre, bytes, mime));
+                        }
+                        return Respuesta(await _client.PostMultipartFilesAsync($"{Base}clasificaciones/{idFotos}/fotos", "fotos", archivos));
+                    }
 
                     default:
                         return Error($"Acción no reconocida en Clasificación de Pallets: {action}");
@@ -139,6 +199,9 @@ namespace QualityControlCenter.Modules.ClasificacionPallets
             if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out var s)) return s;
             return null;
         }
+
+        private static bool EsJpeg(byte[] b) => b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
+        private static bool EsPng(byte[] b) => b.Length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
 
         private static bool TryId(JsonElement data, out int id)
         {

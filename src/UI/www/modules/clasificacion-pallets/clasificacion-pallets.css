@@ -4,6 +4,7 @@
     --cp-azul: #2563eb; --cp-azul-bg: #dbeafe; --cp-azul-fg: #1e40af;
     --cp-rojo: #dc2626; --cp-rojo-bg: #fee2e2; --cp-rojo-fg: #991b1b;
     --cp-verde: #16a34a; --cp-verde-bg: #dcfce7; --cp-verde-fg: #166534;
+    --cp-parcial: #d97706; --cp-parcial-bg: #fef3c7; --cp-parcial-fg: #92400e;
     --cp-borde: #e2e8f0; --cp-texto: #0f172a; --cp-suave: #64748b; --cp-tenue: #94a3b8;
 }
 
@@ -47,6 +48,7 @@
 .clasificacion-pallets-module .cp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 14px 0; }
 .clasificacion-pallets-module .cp-kpi { background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 2px 12px rgba(15, 23, 42, .07); border: 1px solid var(--cp-borde); border-top: 4px solid #cbd5e1; }
 .clasificacion-pallets-module .cp-kpi.cp-k-verde { border-top-color: var(--cp-verde); }
+.clasificacion-pallets-module .cp-kpi.cp-k-parcial { border-top-color: var(--cp-parcial); }
 .clasificacion-pallets-module .cp-kpi.cp-k-azul { border-top-color: var(--cp-azul); }
 .clasificacion-pallets-module .cp-kpi.cp-k-rojo { border-top-color: var(--cp-rojo); }
 .clasificacion-pallets-module .cp-kpi-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: var(--cp-suave); }
@@ -136,3 +138,20 @@
 /* Visor de foto (se agrega a document.body) */
 .cp-lightbox { position: fixed; inset: 0; background: rgba(15, 23, 42, .85); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
 .cp-lightbox img { max-width: 100%; max-height: 100%; border-radius: 10px; background: #fff; }
+
+/* Estado PARCIAL, reclasificación y fotos agregadas desde QCC */
+.clasificacion-pallets-module .cp-parcial i, .clasificacion-pallets-module .cp-dot.cp-parcial { background: var(--cp-parcial); }
+.clasificacion-pallets-module .cp-chip.cp-parcial.active { background: var(--cp-parcial); border-color: var(--cp-parcial); }
+.clasificacion-pallets-module .cp-badge.cp-parcial { background: var(--cp-parcial-bg); color: var(--cp-parcial-fg); }
+.clasificacion-pallets-module .cp-cantidades { font-weight: 600; margin-bottom: 8px; }
+.clasificacion-pallets-module .cp-reclas-lista { display: grid; gap: 4px; margin-bottom: 10px; }
+.clasificacion-pallets-module .cp-reclas-linea { font-size: 13px; }
+.clasificacion-pallets-module .cp-reclas-anulada { text-decoration: line-through; }
+.clasificacion-pallets-module .cp-reclas-form { display: grid; gap: 8px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px; }
+.clasificacion-pallets-module .cp-reclas-fila { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.clasificacion-pallets-module .cp-reclas-fila input[type=number] { width: 120px; padding: 6px 8px; }
+.clasificacion-pallets-module .cp-reclas-form textarea { width: 100%; min-height: 56px; box-sizing: border-box; }
+.clasificacion-pallets-module .cp-fotos-qcc { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.clasificacion-pallets-module .cp-foto-qcc { margin: 0; }
+.clasificacion-pallets-module .cp-foto-qcc img { width: 100%; height: 90px; object-fit: cover; border-radius: 6px; cursor: zoom-in; }
+.clasificacion-pallets-module .cp-foto-qcc figcaption { font-size: 11px; color: #6b7280; }

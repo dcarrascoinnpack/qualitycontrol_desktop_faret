@@ -156,25 +156,38 @@ namespace QualityControlCenter.Backend.Services.FaretApi
             }
         }
 
-        public async Task<(bool ok, string body)> PostMultipartFileAsync(
+        public Task<(bool ok, string body)> PostMultipartFileAsync(
             string path,
             string fieldName,
             string fileName,
             byte[] fileBytes
+        ) =>
+            PostMultipartFilesAsync(
+                path,
+                fieldName,
+                new[] { (fileName, fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") }
+            );
+
+        // Varios archivos en el mismo campo (p. ej. fotos); la API valida el contenido real, no el tipo declarado.
+        public async Task<(bool ok, string body)> PostMultipartFilesAsync(
+            string path,
+            string fieldName,
+            IReadOnlyList<(string fileName, byte[] bytes, string mimeType)> archivos
         )
         {
             var url = BuildUrl(path);
             Console.WriteLine(
-                $"[FaretApi] POST {url} (multipart: {fileName}, {fileBytes.Length} bytes)"
+                $"[FaretApi] POST {url} (multipart: {archivos.Count} archivo(s), {archivos.Sum(a => a.bytes.Length)} bytes)"
             );
             try
             {
                 using var content = new MultipartFormDataContent();
-                var fileContent = new ByteArrayContent(fileBytes);
-                fileContent.Headers.ContentType = new MediaTypeHeaderValue(
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                );
-                content.Add(fileContent, fieldName, fileName);
+                foreach (var (fileName, bytes, mimeType) in archivos)
+                {
+                    var fileContent = new ByteArrayContent(bytes);
+                    fileContent.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+                    content.Add(fileContent, fieldName, fileName);
+                }
 
                 var response = await _http.PostAsync(url, content);
                 var body = await response.Content.ReadAsStringAsync();
