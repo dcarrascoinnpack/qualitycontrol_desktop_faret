@@ -1,6 +1,6 @@
 # Nueva actualización QCC (02-12-2026): pallets, laboratorio, inspecciones
 
-Todo local y sin commit. No hay instalador, paquete, publicación ni despliegue. No se intervino producción.
+Commits locales sin push (escritorio `fb21db9`, web `57dfc76`, API INNPACK `6389fde`, API calidad `76cfad9`). No hay instalador, paquete, publicación ni despliegue. No se intervino producción.
 Las pruebas usaron datos ficticios y LocalDB.
 
 ## Bloque 1 — Clasificación de pallets (solo INNPACK)
@@ -19,7 +19,9 @@ Las pruebas usaron datos ficticios y LocalDB.
 - La cantidad debe ser mayor que 0 y tener 2 decimales como máximo.
 - La cantidad no puede superar el saldo AZUL.
 - Si FPS no informa la cantidad del pallet, solo se admite una reclasificación total.
-- Hay bloqueo de concurrencia (`UPDLOCK`).
+- Hay bloqueo de concurrencia (`UPDLOCK, HOLDLOCK` sobre la clasificación). Verificado en LocalDB con dos sesiones reales:
+  dos reclasificaciones simultáneas de 700 sobre un saldo de 1000 → una pasa y la otra se rechaza (saldo 300, un solo
+  registro). Dos anulaciones simultáneas de la misma reclasificación → solo una la marca y el saldo vuelve una vez.
 
 **Fotografías**
 - Se seleccionan, ven, adjuntan y consultan desde el panel.
@@ -77,21 +79,29 @@ Las pruebas usaron datos ficticios y LocalDB.
 
 **2.4 Fuerza ECT**
 - Usa `FormatoNumero.ectFuerza`: 2 decimales sin separador de miles (p. ej. «112,02»). La regla general no la altera.
-- **Confirmar con Calidad:** no se encontró en el código una regla previa de «3 enteros + 2 decimales». No se agregó relleno
-  con ceros ni ninguna restricción de ingreso.
+- Decisión del usuario (02-12): sin ceros a la izquierda ni límites de ingreso; se conserva la precisión original (la API
+  guarda 4 decimales). **Pendiente solo:** confirmar con Calidad el formato específico «3 enteros + 2 decimales».
 
-**2.5 Consumo de papel LCC** (investigación, sin integración)
-- **Dónde está:** LogisticControlCenter, módulo «Consumo Papel». Base MySQL `consumo_papel` (192.168.1.70), tabla
-  `tarjas_scan`, con unas 1.759 filas según el inventario de solo lectura del 25-09-2026.
-  - Columnas útiles: `fecha`, `codigo`, `descripcion`, `consumo_kg`, `tarja_kg`, `saldo_kg`, `np` (varchar(20), puede ser
-    nulo), `lote` (con índice), `maquina` y `eliminado`.
-- **Relación con la NP sin inventar:**
-  - `np` es un dato capturado por LCC. Falta confirmar si corresponde a la NP INNPACK o a la NV Faret.
-  - `lote` es el lote de la bobina, que también registran las muestras de Laboratorio (`bobinaLote`). Es una llave exacta
-    por lote, no por NP.
-- **Acceso:** QCC hoy no tiene ninguno.
-  - La cuenta de solo lectura de la API INNPACK (`innpack_formularios_ro`) solo puede leer 7 tablas de `control_bins`.
-  - LCC está planificada para migrar a SQL Server (ola 2: `consumo_papel` + `control_bins`).
+**2.5 Consumo de papel LCC** (investigado con el código de las aplicaciones y el inventario RO del 25-09; sin consultas a producción)
+- **Quién captura:** la aplicación PHP `consumo_papel` (`consumo_papel.faret.cl`, IIS en 192.168.1.70). Cada lectura de PAPEL
+  escanea el QR de la bobina e inserta en MySQL `consumo_papel.tarjas_scan`. LCC escritorio solo lista y cambia estado/salida.
+- **Qué es `np`:** la **NV de FARET** (`DocNum`). Desde el commit `44ee51f` de `consumo_papel` se valida al guardar contra
+  apifaret (`GET api/ventas/notaventa/buscar?docNum=N&empresa=FARET`). Lecturas anteriores: texto libre sin validar.
+  Las máquinas son de FARET (Dimensionadora Apolo, Dimensionadora China, West River, Agnati; `aplatz_id` FPS 12/91/85/48).
+- **Qué es `lote`:** el `DistNumber` del QR de la bobina, resuelto en SAP **INNPACK** (`OBTN/OBTQ`, 192.168.1.231). Es el mismo
+  lote que registran las muestras de recepción de Laboratorio (`bobinaLote`).
+- **Relaciones exactas:** NV FARET ↔ `tarjas_scan.np` (validada) y lote de bobina ↔ `tarjas_scan.lote`. **No existe relación
+  exacta con la NP INNPACK**: la numeración es de otra empresa y no hay tabla que las una. Por la directriz multiempresa no se
+  muestra el consumo FARET en Calidad NP INNPACK. Encaje correcto: Laboratorio FARET (por NV) y, por lote, la muestra de
+  recepción de la bobina (con FARET identificado como origen del consumo).
+- **Accesos existentes revisados (ninguno sirve sin intervención):**
+  - API INNPACK `MySqlControlBins` → cuenta `innpack_formularios_ro@SRV-API.ad.faret.cl`: SELECT solo en 7 tablas de
+    `control_bins`.
+  - apifaret: consumidor `ConsumoPapel` (preparado, no desplegado) solo valida NV; no expone `tarjas_scan`.
+  - fps-api `np-contexto`: solo NP/máquinas/insumos; no expone consumo.
+  - `lcc_migracion_ro`: cuenta de inventario restringida al host `mcastro-pcn`; no es un acceso de aplicación.
+  - LCC escritorio y `consumo_papel` usan credenciales propias de esas aplicaciones: no se reutilizan.
+- **No se implementó la integración:** sin acceso y sin decisión de negocio sobre dónde mostrarla, sería código sin validar.
 
 ## Bloque 3 — Empresas
 
@@ -106,7 +116,19 @@ INNPACK.
   - No se aproxima por NP, máquina ni hora: para INNPACK no existe una equivalencia verificada de máquinas QCC↔FPS.
 - **Guardado:** la API `calidad` guarda `pallet_clasificaciones.id_proceso_fps` al clasificar.
   - Solo cuando FPS lo verificó. Si FPS no respondió, el dato enviado por la app no se usa.
-  - Las clasificaciones anteriores quedan sin dato y se ven como «No identificado».
+- **Históricos:** `quality_control/backend/scripts/completar_id_proceso_fps.js` completa las clasificaciones previas con la
+  misma relación exacta (tarja `pallet_codigo` → `CodigoPadre` = `RecordKey` → `WorkOrderKey`), consultando FPS por lotes de
+  500. Descarta: tarja sin proceso, tarja con más de un proceso, o `record_key` guardado distinto al de FPS. Por defecto solo
+  lista; escribe con `--aplicar` y solo en filas NULL. Usa las conexiones y permisos actuales de la API (UPDATE ya otorgado).
+- **Fuentes revisadas sin otra llave exacta:**
+  - `registros_control`: NP, máquina, proceso, fecha/hora, producto. Ninguna llave FPS.
+  - `registro_control_bobinas`: lote y DocNum SAP de la bobina consumida (no identifican el proceso FPS).
+  - Histórico informal de pallets (observaciones 27-05 a 19-11): texto libre, sin tarjas.
+  - Máquina + hora: no hay equivalencia verificada de máquinas INNPACK QCC↔FPS (solo 1 confirmada en el análisis de NC).
+  - NP + tipo de proceso: una NP tiene varios procesos; elegir uno sería aproximar.
+- **Cobertura:** solo las inspecciones con tarja clasificada (clasificación de pallets desde 1.8.39 y su histórico, una vez
+  rellenado). Las demás quedan «No identificado» porque no existe un vínculo exacto. Para ampliarla de verdad, la app debe
+  capturar la tarja (o el Id_Proceso) en la inspección; queda como propuesta a Calidad.
 - **Listado:** la API INNPACK lo entrega en la misma consulta, agregado por inspección.
   - Sin llamadas por fila.
   - Los ids distintos se muestran separados por coma.
@@ -123,18 +145,18 @@ INNPACK.
 
 | Prueba | Resultado |
 |---|---|
-| API calidad | 136/0 |
-| SQL 016 en LocalDB (pallets) | 10/10 |
+| API calidad (incluye relleno histórico exacto) | 137/0 |
+| SQL 016 en LocalDB (pallets, incluye 2 sesiones simultáneas) | 12/12 |
 | SQL «ID de proceso» en LocalDB (incluye migración, orden, filtro y rollback) | 4/4 |
 | API INNPACK | 234/0 |
 | `calidad_np_tests` | 189/0 |
 | Arnés ZIP/permisos | 24/24 |
 | Compilación del escritorio | OK |
 | Web Java (incluye la prueba nueva `PermisosLaboratorioConsolidadoTest`) | 1341/0 |
+| Contrato escritorio–web (referencia `fb21db9`) | 348/348; pytest 90/90 |
 
 Pendientes:
-- El contrato web Photino requiere un commit del escritorio. Se actualiza en cuanto se autoricen los commits locales.
-- La pantalla de pallets no se revisó en la ventana Photino nativa. Esa revisión la hace una persona.
+- La pantalla de pallets y las fotografías no se revisaron en la ventana Photino nativa. Esa revisión la hace una persona.
 
 ## Para TI (ejecución supervisada; nada de esto se ejecutó)
 
@@ -143,13 +165,17 @@ Pendientes:
    - También da `SELECT (registro_id, id_proceso_fps, anulado)` a `qcc_innpack_api_sql`.
    - Reversa: `_rollback.sql`. Aborta si ya hay reclasificaciones o fotos.
 2. **Desplegar la API `calidad`** (PM2, con respaldo previo) **después** del SQL.
-3. **Desplegar la API INNPACK** (`RegistrosControl`) **después** del SQL; sin él, la consulta falla. Se compila con SDK
+3. **Relleno histórico** (después del 2, en el servidor de la API calidad, supervisado):
+   `node scripts/completar_id_proceso_fps.js` (revisar la lista) y luego `--aplicar`.
+4. **Desplegar la API INNPACK** (`RegistrosControl`) **después** del SQL; sin él, la consulta falla. Se compila con SDK
    10.0.404, solo DLL+PDB.
-4. **Web Java:** sincronizar su `www` con el commit del escritorio (`tools/sync-photino-www.ps1`, supervisado) y desplegar
+5. **Web Java:** sincronizar su `www` con el commit del escritorio (`tools/sync-photino-www.ps1`, supervisado) y desplegar
    el gateway.
-5. **Escritorio:** entra en el instalador único consolidado. No se genera hasta que se autorice.
-6. **LCC (opcional, para integrar el consumo de papel):** definir con TI y Calidad.
-   - Confirmar si `tarjas_scan.np` corresponde a la NP INNPACK o a la NV Faret.
-   - Si se aprueba, otorgar `SELECT` por columna sobre `consumo_papel.tarjas_scan` (fecha, codigo, descripcion, consumo_kg,
-     tarja_kg, saldo_kg, np, lote, maquina, eliminado) a la cuenta de solo lectura existente de la API INNPACK, o esperar la
-     migración de LCC a SQL Server. No se crearon cuentas ni se cambiaron credenciales.
+6. **Escritorio:** entra en el instalador único consolidado. No se genera hasta que se autorice.
+7. **LCC (solo si Calidad decide integrar el consumo de papel en Laboratorio FARET o por lote):**
+   - Servidor: MySQL 192.168.1.70, base `consumo_papel`. Lo ejecuta el DBA de MySQL.
+   - Permiso mínimo a la cuenta existente (sin cuentas nuevas):
+     `GRANT SELECT (id, fecha, codigo, descripcion, consumo_kg, tarja_kg, saldo_kg, np, lote, maquina, eliminado) ON consumo_papel.tarjas_scan TO 'innpack_formularios_ro'@'SRV-API.ad.faret.cl';`
+   - Sin `raw_qr`, `operador`, `id_usuario` ni observaciones (datos personales o innecesarios).
+   - Después se agrega una lectura en la API INNPACK por NV/lote. Alternativa sin permiso nuevo: esperar la migración de LCC
+     a SQL Server (ola 2).
