@@ -18,18 +18,19 @@ window.Novedades = (() => {
             ],
         },
         {
-            titulo: "Cierre de NP con evidencia",
-            icono: '<path d="M5 12l4 4L19 6"/>',
-            puntos: [
-                { solo: "INNPACK", t: "Al cerrar una NP se guarda una huella de los datos usados. Si después hay despachos, liberaciones o ingresos nuevos, el cierre lo avisa." },
-            ],
-        },
-        {
             titulo: "La misma NP en los cuatro módulos",
             icono: '<path d="M4 12h14M13 6l6 6-6 6"/>',
             puntos: [
                 { solo: "INNPACK", t: "Con \"Continuar con la NP\" pasas entre Trazabilidad, Balance y mermas, Cierre y Certificados sin volver a escribirla." },
-                { solo: "INNPACK", t: "En Documentos puedes elegir la inspección de camión por fecha. Queda anotado que la asociaste tú." },
+                { solo: "INNPACK", t: "Al cerrar una NP se guarda una huella de los datos usados. El certificado de destrucción lo revisan y aprueban Calidad y Comercial." },
+            ],
+        },
+        {
+            titulo: "Pallets y Laboratorio",
+            icono: '<path d="M5 12l4 4L19 6"/>',
+            puntos: [
+                { solo: "INNPACK", t: "Clasificación de pallets: reclasificación total o parcial (estado PARCIAL) y fotos. Inspecciones Calidad muestra el ID de proceso de la tarja clasificada." },
+                { t: "Laboratorio: informe consolidado por NP, números con 2 decimales y consumo de papel (FARET por NV, INNPACK por lote de bobina)." },
             ],
         },
     ];
