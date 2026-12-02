@@ -169,6 +169,21 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
                     return Ok(materiales);
                 }
 
+                // Consumo de papel de los lotes de bobina de una muestra de recepción. INNPACK consulta solo por lote
+                // (nunca por NV FARET). Solo lectura.
+                if (action == "muestraLab.consumoPapel")
+                {
+                    var lotes = new List<string>();
+                    if (jsonData.ValueKind == JsonValueKind.Object && jsonData.TryGetProperty("lotes", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                        foreach (var x in arr.EnumerateArray())
+                            if (x.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(x.GetString()))
+                                lotes.Add(x.GetString()!.Trim());
+                    lotes = lotes.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (lotes.Count == 0 || lotes.Count > 20 || lotes.Any(l => l.Length > 20))
+                        return Error("Indica entre 1 y 20 lotes de bobina (hasta 20 caracteres).");
+                    return await Forward(_api.ConsumoPapelPorLotesAsync(lotes));
+                }
+
                 // Punto 12 del REG-LAB-04: antecedente histórico de una bobina muestreada (Punto 11).
                 if (action == "muestraLab.bobinaHistorial")
                 {

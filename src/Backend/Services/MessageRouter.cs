@@ -324,7 +324,7 @@ namespace QualityControlCenter.Services
                 {
                     // OJO: esta rama debe ir ANTES que "faret" (más abajo) — action.StartsWith("faret")
                     // también matchearía "faretLab.xxx" y lo enviaría al FaretHandler equivocado.
-                    var handler = new FaretLaboratorioHandler(_innpackClient, _session);
+                    var handler = new FaretLaboratorioHandler(_innpackClient, _session, _faretClient);
                     rawResult = await handler.Handle(action, data);
                 }
                 else if (action.StartsWith("faret"))

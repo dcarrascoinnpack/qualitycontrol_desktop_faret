@@ -128,11 +128,13 @@ namespace QualityControlCenter.Services
             "faret.inspeccionesPallet.auditoria",
             "faret.nc.adjuntos.abrir",
             "faret.talleresExternos.catalogos",
+            "faretLab.consumoPapel", // consumo de papel por NV (solo lectura, app Consumo de Papel)
             "formularios.abrirPdf",
             "inicio.getDashboard",
             "liberacionCalidad.inspectores",
             "maquinasSeguimiento.obtenerResumen",
             "muestraLab.adjunto.abrir",
+            "muestraLab.consumoPapel", // consumo de papel por lote de bobina (solo lectura, app Consumo de Papel)
             "muestraLab.bobinaHistorial",
             "muestraLab.catalogos",
             "muestraLab.consultarNp",

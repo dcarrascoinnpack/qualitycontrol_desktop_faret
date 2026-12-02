@@ -1058,3 +1058,36 @@ window.FormatoNumero = (function () {
     }
     return { dos, ectFuerza, celda };
 })();
+
+// Consumo de papel (app Consumo de Papel, solo lectura vía API INNPACK) en el detalle de Laboratorio. Misma tabla en
+// INNPACK (por lote de bobina) y FARET (por NV). Consulta bajo demanda: un error se muestra como «No disponible».
+window.ConsumoPapelVista = (function () {
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const titulo = t => `<div class="module-title" style="font-size:13px;">${esc(t)}</div>`;
+
+    async function mostrar(div, tituloTexto, peticion) {
+        div.style.display = "block";
+        div.innerHTML = titulo(tituloTexto) + "<div>Consultando...</div>";
+        try {
+            const res = await window.PhotinoBridge.send(peticion);
+            if (!res || res.ok === false) throw new Error(res?.error || "sin respuesta");
+            const items = res.data || [];
+            if (items.length === 0) {
+                div.innerHTML = titulo(tituloTexto) + '<div class="subtitle">Sin consumo de papel registrado.</div>';
+                return;
+            }
+            const total = items.reduce((s, x) => s + (Number(x.consumoKg) || 0), 0);
+            const kg = v => esc(window.FormatoNumero.dos(v) ?? "-");
+            div.innerHTML = titulo(tituloTexto) + `
+              <div class="subtitle">${items.length} lectura(s) · Consumo total: <b>${kg(total)} kg</b>${items.length >= 500 ? " · se muestran las 500 más recientes" : ""}</div>
+              <div class="table-container"><table class="table">
+                <thead><tr><th>Fecha</th><th>Lote</th><th>Código</th><th>Descripción</th><th>Consumo (kg)</th><th>Peso tarja (kg)</th><th>Saldo (kg)</th><th>Máquina</th></tr></thead>
+                <tbody>${items.map(x => `<tr><td>${esc(x.fecha)}</td><td>${esc(x.lote)}</td><td>${esc(x.codigo)}</td><td>${esc(x.descripcion)}</td><td>${kg(x.consumoKg)}</td><td>${kg(x.tarjaKg)}</td><td>${kg(x.saldoKg)}</td><td>${esc(x.maquina || "-")}</td></tr>`).join("")}</tbody>
+              </table></div>`;
+        } catch (err) {
+            div.innerHTML = titulo(tituloTexto) + `<div class="subtitle">No disponible: ${esc(err?.message || "error")}</div>`;
+        }
+    }
+
+    return { mostrar };
+})();

@@ -200,6 +200,7 @@ if (!window.MuestraLaboratorioController) {
         if (id === "mlbDetBtnAnularRegistro") return this.anularMuestra()
         if (id === "mlbDetBtnVerRegistroProduccion") return this.verRegistroProduccion()
         if (id === "mlbDetBtnMaterialesFps") return this._verMaterialesFps()
+        if (id === "mlbDetBtnConsumoPapel") return this._verConsumoPapel()
         if (id === "mlbRegProdCerrar") return this.cerrarModal("mlbModalRegistroProduccion")
         if (e.target.classList?.contains("mlb-regprod-ver-btn")) {
           this.cerrarModal("mlbModalRegistroProduccion")
@@ -1529,6 +1530,9 @@ if (!window.MuestraLaboratorioController) {
         document.getElementById("mlbDetBtnMaterialesFps").style.display = m.idProcesoFps ? "inline-block" : "none"
         document.getElementById("mlbDetMaterialesFps").style.display = "none"
         document.getElementById("mlbDetMaterialesFps").innerHTML = ""
+        document.getElementById("mlbDetBtnConsumoPapel").style.display = this._lotesBobinaRecepcion(m).length ? "inline-block" : "none"
+        document.getElementById("mlbDetConsumoPapel").style.display = "none"
+        document.getElementById("mlbDetConsumoPapel").innerHTML = ""
         this._renderFiltroEnsayosPorEtapa(m.origen)
         this._renderInfoMonotapaEmplacado(m)
 
@@ -1655,6 +1659,25 @@ if (!window.MuestraLaboratorioController) {
       } catch (err) {
         div.innerHTML = `<div class="module-title" style="font-size:13px;">Materiales utilizados (FPS)</div><div class="subtitle">${this._esc(err.message)}</div>`
       }
+    }
+
+    // Lotes de bobina registrados en una muestra de Control de recepción (bobinas de los ensayos y muestras del
+    // REG-LAB-04 no eliminadas). Solo lotes: INNPACK nunca consulta el consumo por NV FARET.
+    _lotesBobinaRecepcion(m) {
+      if (!m || m.origen !== "ControlRecepcion") return []
+      const lotes = []
+      for (const e of m.ensayos || []) {
+        for (const b of e.detalle?.bobinas || []) lotes.push(b.lote)
+        for (const mu of e.muestras || []) if (!mu.eliminada) lotes.push(mu.bobinaLote)
+      }
+      return [...new Set(lotes.map(l => String(l ?? "").trim()).filter(l => l && l.length <= 20))].slice(0, 20)
+    }
+
+    _verConsumoPapel() {
+      const lotes = this._lotesBobinaRecepcion(this._muestraActualDetalle)
+      if (!lotes.length) return
+      window.ConsumoPapelVista.mostrar(document.getElementById("mlbDetConsumoPapel"),
+        `Consumo de papel por lote de bobina (${lotes.join(", ")})`, { action: "muestraLab.consumoPapel", data: { lotes } })
     }
 
     renderBloqueNc(m) {

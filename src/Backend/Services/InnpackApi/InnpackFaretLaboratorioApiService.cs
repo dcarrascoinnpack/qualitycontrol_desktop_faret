@@ -17,6 +17,12 @@ namespace QualityControlCenter.Backend.Services.InnpackApi
 
         public Task<(bool ok, string body)> CrearMuestraAsync(object request) => _client.PostJsonAsync("api/faret-laboratorio", request);
 
+        // Consumo de papel (app Consumo de Papel) de una NV FARET. La API verifica al usuario Faret con su JWT
+        // (X-Faret-User-Token) y exige acceso a Laboratorio FARET.
+        public Task<(bool ok, string body)> ConsumoPapelPorNvAsync(string nv, string tokenFaret) =>
+            _client.GetAsync($"api/consumo-papel/nv/{System.Uri.EscapeDataString(nv)}",
+                new System.Collections.Generic.Dictionary<string, string> { ["X-Faret-User-Token"] = tokenFaret });
+
         public Task<(bool ok, string body)> ListAsync(string? estado, string? tipoMuestra, string? np)
         {
             var query = "api/faret-laboratorio?";

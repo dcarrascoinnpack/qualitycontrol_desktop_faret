@@ -137,6 +137,10 @@ namespace QualityControlCenter.Backend.Services.InnpackApi
             _client.DeleteAsync($"api/muestra-laboratorio/{muestraId}");
 
         // Punto 12 del REG-LAB-04: antecedente histórico de una bobina muestreada (Punto 11).
+        // Consumo de papel (app Consumo de Papel) de los lotes de bobina de la muestra. INNPACK consulta solo por lote.
+        public Task<(bool ok, string body)> ConsumoPapelPorLotesAsync(System.Collections.Generic.IEnumerable<string> lotes) =>
+            _client.GetAsync("api/consumo-papel/lotes?" + string.Join("&", System.Linq.Enumerable.Select(lotes, l => "lote=" + Uri.EscapeDataString(l))));
+
         public Task<(bool ok, string body)> BuscarHistorialBobinaAsync(string numeroBobina, int excluirMuestraId) =>
             _client.GetAsync($"api/muestra-laboratorio/bobina-historial?numeroBobina={Uri.EscapeDataString(numeroBobina)}&excluirMuestraId={excluirMuestraId}");
 

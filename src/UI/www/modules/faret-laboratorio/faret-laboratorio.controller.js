@@ -35,6 +35,7 @@ if (!window.FaretLaboratorioController) {
         if (id === "flbNmGuardar") return this.guardarNuevaMuestra()
 
         if (id === "flbBtnFiltrar") return this.cargarLista()
+        if (id === "flbDetBtnConsumoPapel") return this._verConsumoPapel()
 
         if (e.target.classList?.contains("flb-ver-btn")) {
           return this.abrirDetalle(parseInt(e.target.dataset.id, 10))
@@ -338,6 +339,9 @@ if (!window.FaretLaboratorioController) {
         `
 
         document.getElementById("flbDetNc").innerHTML = this.renderBloqueNc(m)
+        document.getElementById("flbDetBtnConsumoPapel").style.display = this._nvConsumo(m) ? "inline-block" : "none"
+        document.getElementById("flbDetConsumoPapel").style.display = "none"
+        document.getElementById("flbDetConsumoPapel").innerHTML = ""
 
         this._ensayosActuales = m.ensayos || []
         this.renderEnsayos(this._ensayosActuales)
@@ -345,6 +349,20 @@ if (!window.FaretLaboratorioController) {
       } catch (err) {
         alert(err.message)
       }
+    }
+
+    // La "NP" de una muestra FARET es la NV FARET: la misma que registra la app Consumo de Papel. Solo números sin ceros
+    // a la izquierda (como la valida esa app).
+    _nvConsumo(m) {
+      const nv = String(m?.np ?? "").trim()
+      return /^[1-9][0-9]{0,8}$/.test(nv) ? nv : ""
+    }
+
+    _verConsumoPapel() {
+      const nv = this._nvConsumo(this._muestraActualDetalle)
+      if (!nv) return
+      window.ConsumoPapelVista.mostrar(document.getElementById("flbDetConsumoPapel"),
+        `Consumo de papel de la NV ${nv}`, { action: "faretLab.consumoPapel", data: { nv } })
     }
 
     // Vínculo a No Conformidades: solo aparece cuando la muestra evaluó "No cumple". Si ya tiene

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using QualityControlCenter.Backend.Services.FaretApi;
 using QualityControlCenter.Backend.Services.InnpackApi;
 using QualityControlCenter.Services;
 
@@ -20,16 +22,18 @@ namespace QualityControlCenter.Modules.FaretLaboratorio
     {
         private readonly InnpackFaretLaboratorioApiService _api;
         private readonly CurrentUserSessionService _session;
+        private readonly FaretApiClient? _faret;
 
         private static readonly JsonSerializerOptions _jsonOptions = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         };
 
-        public FaretLaboratorioHandler(InnpackApiClient client, CurrentUserSessionService session)
+        public FaretLaboratorioHandler(InnpackApiClient client, CurrentUserSessionService session, FaretApiClient? faret = null)
         {
             _api = new InnpackFaretLaboratorioApiService(client);
             _session = session;
+            _faret = faret;
         }
 
         public async Task<string> Handle(string action, Dictionary<string, object> data)
@@ -60,6 +64,18 @@ namespace QualityControlCenter.Modules.FaretLaboratorio
                     };
 
                     return await Forward(_api.CrearMuestraAsync(request));
+                }
+
+                // Consumo de papel de la NV (la "NP" de la muestra FARET es la NV FARET). Solo lectura.
+                if (action == "faretLab.consumoPapel")
+                {
+                    var nv = GetString(jsonData, "nv").Trim();
+                    if (nv.Length == 0 || nv.Length > 9 || nv[0] == '0' || !nv.All(char.IsAsciiDigit))
+                        return Error("NV inválida: solo números, sin ceros a la izquierda.");
+                    var tok = _faret?.CurrentToken;
+                    if (string.IsNullOrEmpty(tok))
+                        return Error("Sesión Faret expirada. Vuelve a iniciar sesión.");
+                    return await Forward(_api.ConsumoPapelPorNvAsync(nv, tok));
                 }
 
                 if (action == "faretLab.list")
