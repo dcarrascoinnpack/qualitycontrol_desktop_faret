@@ -168,3 +168,34 @@ Numeración de `CUESTIONARIO_MARIELA.md`. Es el punto de partida; el alcance fin
 | 15 Periodo de mantención | `cargarMantencion` en Trazabilidad (`desde`/`hasta`) |
 | 16 Lubricantes | `registroEnOrigen` caso `MAN-LUB` y `verMantencion` |
 | 17 Línea manual | `GuardarCertificado` (API, bloque de folios) y `excesoFolios` |
+
+## 10. Respuestas de Mariela incorporadas (02-12; commits locales sin push ni despliegue)
+
+| Definición | Cómo quedó |
+|---|---|
+| Cierre: lo pide el cliente o SGI; participan todas las áreas | Cierre NP: "Solicitud de cierre" (Cliente / Área SGI, guardada como primera línea de observaciones, sin cambio de esquema); áreas en lista fija y tabla de participación por área ("Sin respuesta" si no contestó). **Aprobador final: no definido** (no se inventa) |
+| Certificado: Calidad emite; Calidad y Comercial revisan y aprueban en conjunto | Script de datos `Sql/2026_12_flujo_certificado_calidad_comercial.sql` (+ rollback; probado en LocalDB, repetible), lo ejecuta el DBA: cargos activos `Calidad` y `Comercial`. Ambos son obligatorios (APROBADO solo con los dos), sin orden, y por **personas distintas** (si no, un usuario completaría el flujo solo). Al reenviar, filas de cargos antiguos no cuentan. Estado rotulado "Pendiente de revisión y aprobación". Sin firmas, anulación ni autoaprobación nuevas; aprobadores siguen siendo los roles admin/admin_ti |
+| Causa raíz manual sin NC | Ya permitido; rótulo aclarado |
+| Conciliación entre procesos | Balance: "perdidas entre X y Y"; "Conciliar diferencia" abre la merma con etapa, cantidad, unidad y nota precargadas y exige el motivo. La merma reduce la diferencia y el Cierre la toma una sola vez |
+| Liberado y despachado como referencia, por ítem | Fabricado, liberado y despachado se muestran por separado; el origen de lo fabricado lo elige la persona (lo liberado **no** se convierte en fabricado). Ítems nunca se suman; compras FARET siguen como "Recibido por compra (FARET)" |
+| Devoluciones/NC | Certificado: devoluciones y NC SAP del ítem como antecedente con referencia fija ("NC SAP N"). Cierre: "Despacho de producto conforme" = despachado neto − destruido con NC sin reingreso (devoluciones y NC con reingreso ya restadas: sin doble descuento). Sin certificado = "condición no registrada"; nunca se supone recuperable. Lo destruido de una devolución/NC no se suma a la justificación de solicitado − fabricado (ya fue fabricado y despachado). API: `BaseJustificacion` entrega esas líneas |
+| Factor común a la NP, desde FPS | En cálculos solo un factor CONFIRMADO (del ítem o común a la NP). fps-api entrega `ZZZProcesosProductivos.NumeroMoldes`; FPS-Desktop lo registra como "Número de moldes" junto a "Costo por molde", sin evidencia de que sea unidades por pliego: solo se muestra como sugerencia y precarga "Proponer factor". **Pendiente del piloto (P16)** |
+| Documentación física por área | Ya cubierto por el panel documental (POES, tintas, mantención, plagas con "Adjuntar"); MCC complementa mantención. Quién adjunta = permiso EDITAR de Trazabilidad que asigna ADMIN_TI |
+| CoA en SAP | Se indica revisar adjuntos del documento de origen; sin asociación automática. **Pendiente José** |
+| Quitar filtro Planta | No existe filtro Planta en los módulos (solo columna informativa en Paletizado): nada que quitar. Separación INNPACK/FARET intacta |
+| Defectos existentes | Sugerencias en merma y certificado desde el catálogo de NC (`categoriasDefecto`) y los defectos de inspecciones de la NP; sin catálogo nuevo; sin permiso = lista vacía |
+| Guía/molde usado | Se rotula que lo mostrado es lo vigente. **Pendiente Desarrollo** (histórico) |
+
+**Directriz multiempresa de TI (02-12, confirmada por el usuario):** Calidad NP permanece exclusivamente en INNPACK; no se extiende a FARET. Se mantiene la separación estricta INNPACK/FARET de datos, permisos, configuración
+y módulos. Calidad NP sigue siendo solo INNPACK; FARET aparece solo como origen identificado (compras FARET). Nada se habilita
+automáticamente sin verificar fuente y permisos.
+
+Pruebas: `calidad_np_tests` 189/0; API INNPACK 234/0 (incluye el script de flujo); fps-api 73/0; arnés ZIP 24/24; build del
+escritorio OK; web 1339/0 y contrato 90/90 (345/345 compatibles, referencia `d356af1`).
+Commits locales sin push: escritorio `d356af1`, API INNPACK `c162e24`, web `47a932b`; fps-api sin git (cambio local).
+
+Pendientes externos (no bloquean las nuevas solicitudes):
+- Mariela: quién aprueba definitivamente el cierre; quién puede anular/firmar el certificado (no se inventa).
+- José: ubicación exacta del CoA en SAP. Desarrollo: histórico de guía técnica y molde usado en fabricación.
+- Piloto con datos reales: si el N° de moldes de FPS equivale a unidades por pliego (P16).
+- TI: desplegar fps-api y la API INNPACK; el DBA ejecuta el SQL de flujo; validar en Photino nativo.

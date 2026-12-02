@@ -93,6 +93,11 @@ reserva y una con nota de crédito contra los documentos en SAP.
 | P13 | Escritura (entorno aislado) | Merma con evidencia, cierre, certificado, aprobación, emisión y ejecución | |
 | P14 | Panel documental, área Mantención (solo si TI configuró `MccLectura`): "Consultar" | OT de MCC de las máquinas de la NP en el periodo de sus corridas; sin configurar: "Error de integración", nunca 0 | |
 | P15 | Certificado: agregar un folio QCS al detalle e intentar borrar su referencia | "Folio QCS N" queda fijo; solo se edita el texto que sigue; la unidad no cambia | |
+| P16 | Trazabilidad, NP sin factor confirmado: ficha del ítem | "Sin factor confirmado (FPS registra N moldes…)"; Calidad compara N con las unidades por pliego reales de la NV. Si coincide en varias NP, confirmar el factor (no entra en cálculos antes) | |
+| P17 | Balance con diferencia: "Conciliar diferencia" | Modal con etapa, cantidad y "perdidas entre X y Y"; sin motivo no guarda; tras guardar la diferencia baja | |
+| P18 | Cierre: solicitud, áreas y despacho conforme | Lista de áreas con "Sin respuesta"; "Despacho de producto conforme" y documentos sin certificado listados | |
+| P19 | Certificado con NC SAP del ítem | Antecedente "NC SAP N" con su condición de stock; referencia fija en el detalle | |
+| P20 | Certificado (tras el SQL de flujo): aprobar Comercial y luego Calidad con el mismo usuario | Rechaza la segunda ("persona distinta"); con otro usuario queda Aprobado | |
 
 Escrituras ya probadas el 26-11 en navegador con datos ficticios; P13 es la comprobación en la ventana nativa
 (`CANDIDATA_1.8.41.md`, "Validación en Photino").

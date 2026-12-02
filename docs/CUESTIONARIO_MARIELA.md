@@ -3,6 +3,8 @@
 Trazabilidad, Mermas, Cierre y Destrucción. Basta una respuesta corta en cada punto; si algo no está definido,
 indícalo así. Es el único cuestionario pendiente.
 
+> **Respondido el 02-12-2026.** Incorporación en `CUMPLIMIENTO_REQUERIMIENTO_MARIELA.md` sección 10. Quedan: aprobador final del cierre, firmas/anulación del certificado, ubicación del CoA en SAP (José), histórico de guía/molde (Desarrollo) y validar en piloto si el N° de moldes de FPS es el factor.
+
 ## Quién hace cada cosa
 
 1. **Cierre de una NP:** ¿qué cargo lo pide y cuál lo aprueba? ¿Qué áreas participan y quién responde por cada una?
