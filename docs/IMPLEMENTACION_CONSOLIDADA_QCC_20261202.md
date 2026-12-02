@@ -279,8 +279,9 @@ producción, siguiendo `docs/PILOTO_1.8.41.md`.
 | D | OK | fps-api `905AE5A4…`, PID 12816; única diferencia `NumeroMoldes` | `C:\API WEB\_backupsps-api_pre_qcc20261202_20261202_160144` |
 | E | OK | API INNPACK `053595f` (`202BFE88…`) | `C:\API WEB\_backups\innpack_pre_qcc20261202_20261202_160341` |
 | F | OK | apisapfaret `ff3ea78` = `b52e820` (Insumos, publicado por otra sesión 15:55) + `e82ccf7`; QCW 9 rutas | `C:\API WEB\_backupspifaret_pre_qcc20261202_20261202_160914` |
-| V | Pendiente (persona con sesión) | | |
-| G/H | Preparados, sin publicar | share en 1.8.39; 1.8.41 libre | |
+| V | OK (usuario, escritorio local contra producción) | consola sin errores; MCC «no configurada» esperado (MccLectura apagada) | |
+| H | PUBLICADO 16:37 | Setup 1.8.41 (commit `4519219`), SHA-256 `C1299C42F77A9255138A4C59A10A600EE96A691BB95101D0876C713C33640922`, 59.141.393 B | `latest.backup-20261202-163728.json` en el share |
+| G | Pendiente (autorización aparte) | QCC Web sigue en 0.11.0 · 1.8.39 | |
 
 ## 5. Registro
 
