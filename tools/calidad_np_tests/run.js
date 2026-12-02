@@ -66,7 +66,7 @@ check("B9: item inexistente no usa el primero", b.item === null && !fila(b, "Cal
 const modelo = (c, factor) => {
     const t = new ctx.window.TrazabilidadController()
     t._integral = { np: "1", data: c.data, calidad: null }
-    t._sgi = { factores: [{ estado: "CONFIRMADO", unidadesPorPliego: factor }], requisitos: [] }
+    t._sgi = { np: "1", factores: [{ estado: "CONFIRMADO", unidadesPorPliego: factor }], requisitos: [] }
     return t.modeloV05()
 }
 let m = modelo(simple, 4)
@@ -207,6 +207,11 @@ check("cierre: emitido sin ejecución no suma", cierre.certificadoSumable({ id: 
 check("cierre: ejecutado suma solo lo sin merma", cierre.certificadoSumable({ id: 1, ejecutada: true, cantidadSinMerma: 50, cantidadDestruir: 80 }) === 50)
 cierre._lineas = [{ origen: "CERT:1" }]
 check("cierre: no suma dos veces", cierre.certificadoSumable({ id: 1, ejecutada: true, cantidadSinMerma: 50 }) === 0)
+// Lo destruido de una devolución/NC ya fue fabricado y despachado: no justifica solicitado − fabricado.
+cierre._lineas = []
+cierre._cierre = { baseJustificacion: { devoluciones: [{ certificadoId: 2, mermaId: null, cantidad: 30 }, { certificadoId: 3, mermaId: null, cantidad: 99 }] } }
+check("cierre: destrucción de devolución no justifica la diferencia de fabricación", cierre.certificadoSumable({ id: 2, ejecutada: true, cantidadSinMerma: 50 }) === 20 && cierre.certificadoSumable({ id: 4, ejecutada: true, cantidadSinMerma: 50 }) === 50)
+cierre._cierre = null
 preparar(carga([item(1, { liberadoPt: 0, foliosLiberacion: 0, despachado: null, saldoBodegas: null })], [], []), 1)
 el("cnOrigen").value = ""
 const et = Object.fromEntries(cierre.etapas().map(([a, v]) => [a, v]))
@@ -231,7 +236,7 @@ check("proceso: solo sus corridas y controles", x.corridas.length === 1 && x.con
 // Detalle 02.04: unidades equivalentes solo con factor de una NP de un ítem; en pegado la cantidad ya son unidades.
 const det2 = new ctx.window.TrazabilidadController()
 det2._integral = { np: "1", data: { items: [item(1)] } }
-det2._sgi = { factores: [{ item: 1, estado: "CONFIRMADO", unidadesPorPliego: 4 }] }
+det2._sgi = { np: "1", factores: [{ item: 1, estado: "CONFIRMADO", unidadesPorPliego: 4 }] }
 const corridaDet = { RecordKey: 7, Status: 1, ProductionQuantity: 100 }
 const filaDet = (etapa, s = corridaDet) => det2.filasDetalleProceso({ etapa, proceso: { NrPl: 2 }, corridas: [s] })[0]
 check("detalle 02.04: 17 columnas con factor aplicado", filaDet("Troquelado").length === 17 && filaDet("Troquelado")[12] === 400 && filaDet("Troquelado")[5] === "1", filaDet("Troquelado"))
@@ -301,9 +306,18 @@ const f2 = Object.fromEntries(dp.fichaItem(1))
 check("ficha: ítem elegido sin mezclar", f2["Código"] === "B" && f2["Línea(s) de la NV en SAP (LineNum)"] === "1" && f2["Estado de la nota de venta"] === "Cerrada" && Object.fromEntries(dp.fichaItem(0))["Cliente"] === "CLIENTE UNO", f2)
 
 dp._sgi = { np: "1", factores: [{ item: 2, estado: "CONFIRMADO", unidadesPorPliego: 8 }] }
-check("ficha: factor confirmado del panel", Object.fromEntries(dp.fichaItem(1))["Unidades por pliego"] === "8 (confirmado)" && Object.fromEntries(dp.fichaItem(0))["Unidades por pliego"] === "Sin factor confirmado")
+// Mariela (02-12): el factor es común a la NP y sus ítems.
+check("ficha: factor confirmado del panel, común a la NP", Object.fromEntries(dp.fichaItem(1))["Unidades por pliego"] === "8 (confirmado)" && Object.fromEntries(dp.fichaItem(0))["Unidades por pliego"] === "8 (confirmado (común a la NP))", Object.fromEntries(dp.fichaItem(0)))
 dp._sgi.np = "9"
-check("ficha: factor de otra NP no se usa", Object.fromEntries(dp.fichaItem(1))["Unidades por pliego"] === "Sin factor confirmado")
+check("ficha: factor de otra NP no se usa", Object.fromEntries(dp.fichaItem(1))["Unidades por pliego"].startsWith("Sin factor"))
+dp._integral.data.procesos = [{ IdProceso: 1, NumeroMoldes: 6 }, { IdProceso: 2, NumeroMoldes: null }]
+check("ficha: FPS solo sugiere (no entra en cálculos sin confirmar)", Object.fromEntries(dp.fichaItem(1))["Unidades por pliego"].startsWith("Sin factor confirmado (FPS registra 6 moldes") && C.factorNp({ factores: [], data: dp._integral.data }, 1) === null && C.factorFps(dp._integral.data) === 6)
+dp._integral.data.procesos.push({ IdProceso: 3, NumeroMoldes: 4 })
+check("factor FPS ambiguo no se usa", C.factorFps(dp._integral.data) === null && Object.fromEntries(dp.fichaItem(1))["Unidades por pliego"].startsWith("Sin factor"))
+check("factor confirmado prevalece sobre FPS", C.factorNp({ factores: [{ item: 1, estado: "CONFIRMADO", unidadesPorPliego: 5 }], data: { procesos: [{ NumeroMoldes: 6 }] } }, 1).valor === 5)
+check("factores confirmados distintos sin el del ítem: no se elige uno", C.factorNp({ factores: [{ item: 1, estado: "CONFIRMADO", unidadesPorPliego: 5 }, { item: 2, estado: "CONFIRMADO", unidadesPorPliego: 6 }], data: { procesos: [{ NumeroMoldes: 6 }] } }, 3) === null)
+check("propuesto (no confirmado) no se usa", C.factorNp({ factores: [{ item: 1, estado: "PROPUESTO", unidadesPorPliego: 5 }] }, 1) === null)
+delete dp._integral.data.procesos
 
 // Ítem SAP inequívoco: DocEntry de la línea del mismo código; sin datos no se inventa.
 const conNv = { data: { notaVenta: [{ ItemCode: "A", LineNum: 0, DocEntry: 11 }, { ItemCode: "B", LineNum: 2, DocEntry: 11 }], inventarioPt: [{ itemCode: "B", saldo: 0, bodegas: {}, recepciones: [{ cantidad: 5 }, { cantidad: 7 }] }] } }
@@ -574,6 +588,35 @@ check("folio: no confunde números parecidos", C.excesoFolios([linea("Folio QCS 
 const movimientos = [{ folio: 7002, cantidad: 800, destino: "CUARENTENA" }, { folio: 7002, cantidad: 800, destino: "DESTRUCCION" }]
 check("folio: cuarentena y destrucción no se suman", C.excesoFolios([linea("Folio QCS 7002 · x", 801)], [], movimientos) !== null && C.excesoFolios([linea("Folio QCS 7002 · x", 800)], [], movimientos) === null)
 check("folio: misma bodega sí se suma", C.excesoFolios([linea("Folio QCS 7002 · x", 700)], [], [{ folio: 7002, cantidad: 400, destino: "CUARENTENA" }, { folio: 7002, cantidad: 300, destino: "CUARENTENA" }]) === null)
+// Mariela (02-12), conciliación: entre qué procesos se perdieron unidades; una merma registrada reduce la diferencia.
+b = C.balance({ carga: simple, item: 1, mermas: [] })
+check("conciliación: pérdida entre Emplacado y Troquelado", fila(b, "Troquelado").etapaAnterior === "Emplacado" && fila(b, "Pegado").etapaAnterior === "Troquelado" && fila(b, "Emplacado").etapaAnterior === null, b.filas.map(f => [f.etapa, f.etapaAnterior]))
+b = C.balance({ carga: simple, item: 1, mermas: [{ item: 1, estado: "REGISTRADA", proceso: "Troquelado", cantidad: 1000, unidad: "PLIEGOS", metodo: "CONTADA" }] })
+check("conciliación: la merma registrada deja la diferencia en 0 (no doble conteo)", fila(b, "Troquelado").diferencia === 0, fila(b, "Troquelado"))
+b = C.balance({ carga: dos, item: 1, mermas: [] })
+check("conciliación: sin cadena no se nombra el par", fila(b, "Pegado").etapaAnterior === null)
+
+// Devoluciones y NC (Mariela, 02-12): solo se descuenta lo destruido que SAP aún no restó.
+check("devolución: referencia fija", C.referenciaDevolucion("NC SAP 55 · producto devuelto no recuperable") === "NC SAP 55" && C.referenciaDevolucion("Devolución SAP 9") === "Devolución SAP 9" && C.referenciaDevolucion("NC 4") === null)
+const cDev = carga([item(1, { despachado: 1000 })], [], [])
+cDev.data.notaVenta = [{ Item: 1, LineNum: 0 }]
+cDev.data.documentos = [
+    { Tipo: "NOTA_CREDITO", DocNum: 55, LineaNv: 0, Cantidad: 100, RepusoStock: 0 },
+    { Tipo: "NOTA_CREDITO", DocNum: 56, LineaNv: 0, Cantidad: 50, RepusoStock: 1 },
+    { Tipo: "DEVOLUCION", DocNum: 9, LineaNv: 0, Cantidad: 30 },
+    { Tipo: "NOTA_CREDITO", DocNum: 77, LineaNv: 3, Cantidad: 10, RepusoStock: 0 }
+]
+check("devoluciones del ítem: solo su línea de NV", C.devolucionesItem(cDev, 1).map(x => x.referencia).join() === "NC SAP 55,NC SAP 56,Devolución SAP 9")
+const dc = C.despachoConforme(cDev, cDev.data.items[0], [
+    { defecto: "NC SAP 55 · no recuperable", unidad: "UNIDADES", cantidad: 80 },
+    { defecto: "NC SAP 56 · no recuperable", unidad: "UNIDADES", cantidad: 50 },
+    { defecto: "Devolución SAP 9 · no recuperable", unidad: "UNIDADES", cantidad: 30 }
+])
+check("despacho conforme: descuenta solo la NC sin reingreso", dc.valor === 920 && dc.descontado === 80 && dc.sinCondicion.length === 0, dc)
+const dc2 = C.despachoConforme(cDev, cDev.data.items[0], [])
+check("despacho conforme: sin certificado no se supone recuperable ni se descuenta", dc2.valor === 1000 && dc2.sinCondicion.length === 3, dc2)
+check("despacho conforme: sin certificados disponibles no se calcula", C.despachoConforme(cDev, cDev.data.items[0], undefined) === null)
+
 check("folio: la referencia se separa del texto editable", C.referenciaFolio("Folio QCS 7002 · CUARENTENA") === "Folio QCS 7002" && C.referenciaFolio("tono (NC 4)") === null && C.referenciaFolio("Folio QCS 70021") === "Folio QCS 70021")
 
 console.log(`\n${ok} OK, ${fallas} fallas`)

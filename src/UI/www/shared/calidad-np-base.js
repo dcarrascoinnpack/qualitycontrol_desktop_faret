@@ -137,9 +137,40 @@ window.CalidadNp = (function () {
     const itemAmbiguo = (carga, item) => (carga?.data?.items || []).filter(i => Number(i.item) === Number(item)).length > 1
 
     // Factor unidades/pliego CONFIRMADO del ítem (un propuesto nunca se usa en cálculos).
+    // Factor unidades por pliego de la NP (Mariela, 02-12: es común a la NP y sus ítems). En los cálculos solo se usa uno
+    // CONFIRMADO: el del ítem o uno común a la NP (un solo valor). El N° de moldes de FPS (ZZZProcesosProductivos.NumeroMoldes,
+    // que FPS-Desktop registra junto al costo por molde) NO está confirmado como unidades por pliego: solo se sugiere al
+    // proponer el factor (validación pendiente del piloto, P16).
+    function factorFps(data) {
+        const v = [...new Set((data?.procesos || []).map(p => Number(p.NumeroMoldes)).filter(n => Number.isFinite(n) && n > 0))]
+        return v.length === 1 ? v[0] : null
+    }
+
+    function factorNp(carga, item) {
+        const conf = (carga?.factores || []).filter(x => x.estado === "CONFIRMADO")
+        const propio = conf.find(x => Number(x.item) === Number(item))
+        if (propio) return { valor: Number(propio.unidadesPorPliego), origen: "confirmado" }
+        const comunes = [...new Set(conf.map(x => Number(x.unidadesPorPliego)))]
+        if (comunes.length === 1) return { valor: comunes[0], origen: "confirmado (común a la NP)" }
+        return null
+    }
+
+    // Defectos existentes en Calidad y producción (Mariela, 02-12: no crear un catálogo paralelo): categorías de defecto
+    // del catálogo de NC (INNPACK) y tipos de defecto ya registrados en las inspecciones de la NP. Sin permiso o sin
+    // respuesta, la lista queda vacía y el campo sigue aceptando texto.
+    async function defectosExistentes(calidad) {
+        const r = nivel("no-conformidades") === "SIN_ACCESO" ? { ok: false } : await send("noConformidades.catalogos.categoriasDefecto.list", {})
+        const catalogo = r.ok && Array.isArray(r.data) ? r.data.map(x => (typeof x === "string" ? x : x?.nombre)) : []
+        const inspeccion = (calidad?.registros?.items || []).map(x => x.tipoDefecto)
+        return [...new Set([...catalogo, ...inspeccion].map(v => String(v ?? "").trim()).filter(v => v && v !== "-"))].sort((a, b) => a.localeCompare(b, "es"))
+    }
+
+    function llenarDatalist(el, valores) {
+        if (el) el.innerHTML = (valores || []).map(v => `<option value="${esc(v)}">`).join("")
+    }
+
     function factorConfirmado(carga, item) {
-        const f = (carga?.factores || []).find(x => Number(x.item) === Number(item) && x.estado === "CONFIRMADO")
-        return f ? Number(f.unidadesPorPliego) : null
+        return factorNp(carga, item)?.valor ?? null
     }
 
     function saldoBodega(i, bodega) {
@@ -269,6 +300,8 @@ window.CalidadNp = (function () {
             const m = mermaEtapa(etapa, base)
             let entrada = null
             if (!multi && prev && base) entrada = prev.base === base ? prev.salida : aBase(prev.salida, prev.base, base, factor)
+            // Mariela (02-12): la conciliación dice entre qué procesos se perdieron unidades.
+            const etapaAnterior = entrada === null ? null : prev.etapa
             const compuesta = new Set(s.map(x => String(x.IdProceso))).size > 1
             if (compuesta) {
                 entrada = null
@@ -284,15 +317,15 @@ window.CalidadNp = (function () {
                 maquinas: [...new Set(ps.flatMap(p => p.maquinas || []))].join(", "),
                 entrada, procesado, equivalentes: equiv, salidaConforme: procesado, mermaConfirmada: m.conf, mermaEstimada: m.est,
                 mermaConfirmadaSinConvertir: m.confOtras, mermaEstimadaSinConvertir: m.estOtras,
-                retenido: null, reproceso: null, diferencia: dif,
+                retenido: null, reproceso: null, diferencia: dif, etapaAnterior: compuesta ? null : etapaAnterior,
                 // Registros que forman la fila (para el detalle verificable).
                 corridas: s, mermasEtapa: mermasAct.filter(x => etapaDe(x.proceso) === etapa),
                 estado: !ps.length ? "Solo mermas registradas (sin corridas FPS)" : s.length ? (ps.some(p => p.enCurso) ? "Registrado en FPS (corrida abierta: estimado)" : "Registrado en FPS") : "REGISTRO NO DISPONIBLE (sin corridas)"
             })
             // Una etapa compuesta o sin corridas corta la cadena: no se compara la siguiente contra una etapa más antigua.
             if (compuesta || (ps.length && procesado === null)) prev = null
-            else if (procesado !== null && base) prev = { base, salida: procesado }
-            if (etapa === "Troquelado" && equiv !== null) prev = { base: "UNIDADES", salida: equiv }
+            else if (procesado !== null && base) prev = { base, salida: procesado, etapa }
+            if (etapa === "Troquelado" && equiv !== null) prev = { base: "UNIDADES", salida: equiv, etapa }
         }
 
         if (it) {
@@ -305,6 +338,7 @@ window.CalidadNp = (function () {
             filas.push({
                 etapa: "Calidad", base: "UNIDADES", fechaDesde: null, fechaHasta: null, maquinas: "", entrada: multi ? null : entradaCal, procesado: null, equivalentes: null,
                 salidaConforme: liberado, mermaConfirmada: m.conf, mermaEstimada: m.est, retenido: cuarentena, reproceso: null,
+                etapaAnterior: multi || entradaCal === null ? null : prev.etapa,
                 mermaConfirmadaSinConvertir: m.confOtras, mermaEstimadaSinConvertir: m.estOtras,
                 destruccionQcs: destruccion,
                 diferencia: multi || entradaCal === null || salidas === null || m.confOtras || m.estOtras ? null : entradaCal - salidas - m.conf - m.est,
@@ -567,6 +601,36 @@ window.CalidadNp = (function () {
 
     // Folios QCS usados como líneas de un certificado: lo pedido, más lo de otros certificados vigentes, no puede
     // superar la cantidad del folio. El folio se reconoce por el texto "Folio QCS N" de la línea.
+    // Referencia fija de una devolución o nota de crédito de SAP en una línea de certificado ("NC SAP 123").
+    function referenciaDevolucion(texto) {
+        const m = /\b(NC SAP|Devolución SAP) \d+\b/.exec(texto || "")
+        return m ? m[0] : null
+    }
+
+    // Documentos SAP de devolución y NC de las líneas de la NV del ítem (para elegirlos en el certificado).
+    function devolucionesItem(carga, item) {
+        const d = carga?.data
+        if (!d?.documentos) return null
+        const lineas = new Set((d.notaVenta || []).filter(l => String(l.Item) === String(item)).map(l => Number(l.LineNum)))
+        return d.documentos.filter(x => (x.Tipo === "DEVOLUCION" || x.Tipo === "NOTA_CREDITO") && x.LineaNv !== null && x.LineaNv !== undefined && lineas.has(Number(x.LineaNv)))
+            .map(x => ({ ...x, referencia: `${x.Tipo === "NOTA_CREDITO" ? "NC SAP" : "Devolución SAP"} ${x.DocNum}` }))
+    }
+
+    // Despacho de producto conforme (Mariela, 02-12): despachado neto menos lo destruido por no recuperable que SAP aún no
+    // restó. Una devolución y una NC con reingreso de stock ya están restadas del despachado neto: no se descuentan otra
+    // vez. Solo cuentan certificados aprobados o emitidos, en unidades, que citan una NC SAP sin reingreso del ítem.
+    // Sin certificado no se supone nada: el producto devuelto queda con condición no registrada.
+    function despachoConforme(carga, it, lineasCert) {
+        if (it?.despachado === null || it?.despachado === undefined || !Array.isArray(lineasCert)) return null
+        const docs = devolucionesItem(carga, it.item)
+        if (docs === null) return null
+        const ncSinReingreso = new Set(docs.filter(x => x.Tipo === "NOTA_CREDITO" && !Number(x.RepusoStock)).map(x => x.referencia))
+        const descontado = lineasCert.filter(l => l.unidad === "UNIDADES" && ncSinReingreso.has(referenciaDevolucion(l.defecto)))
+            .reduce((a, l) => a + Number(l.cantidad || 0), 0)
+        const citadas = new Set(lineasCert.map(l => referenciaDevolucion(l.defecto)).filter(Boolean))
+        return { valor: it.despachado - descontado, descontado, sinCondicion: docs.filter(x => !citadas.has(x.referencia)).map(x => x.referencia) }
+    }
+
     function referenciaFolio(texto) {
         const m = /Folio QCS \d+\b/i.exec(texto || "")
         return m ? m[0] : null
@@ -593,5 +657,5 @@ window.CalidadNp = (function () {
         return null
     }
 
-    return { excesoFolios, referenciaFolio, irA, tomarContexto, barraNp, destinosNp, AVISO_REGLA_ANTERIOR,reglaDespachoAnterior, completarDespachoSap, ND, ETAPAS, itemAmbiguo, itemSap, inventarioItem, hoyLocal, sumaPorUnidad, esc, num, txt, fecha, fechaHora, send, nivel, puedeEditar, etapaDe, calidadDeNp, cargarNp, evidenciaItem, registrosQcc, ingresadoItem, movimientosPosteriores, factorConfirmado, paletizadoNp, paletizadoItem, notaPaletizado, saldoBodega, balance, hoja, guardarLibro, stamp, modal, leerArchivoBase64, imprimirHtml, usuarioActual }
+    return { referenciaDevolucion, devolucionesItem, despachoConforme, defectosExistentes, llenarDatalist, factorFps, factorNp, excesoFolios, referenciaFolio, irA, tomarContexto, barraNp, destinosNp, AVISO_REGLA_ANTERIOR,reglaDespachoAnterior, completarDespachoSap, ND, ETAPAS, itemAmbiguo, itemSap, inventarioItem, hoyLocal, sumaPorUnidad, esc, num, txt, fecha, fechaHora, send, nivel, puedeEditar, etapaDe, calidadDeNp, cargarNp, evidenciaItem, registrosQcc, ingresadoItem, movimientosPosteriores, factorConfirmado, paletizadoNp, paletizadoItem, notaPaletizado, saldoBodega, balance, hoja, guardarLibro, stamp, modal, leerArchivoBase64, imprimirHtml, usuarioActual }
 })()

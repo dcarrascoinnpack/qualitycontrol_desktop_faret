@@ -2,6 +2,8 @@ if (!window.CierreNpController) {
   const C = window.CalidadNp
   const ND = C.ND
   const CONCILIACION = { CONCILIADO: "Conciliado", PENDIENTE: "Diferencia pendiente", NO_CALCULABLE: "No calculable" }
+  const AREAS_CIERRE = ["Comercial", "Adquisiciones", "Bodega de insumos", "Producción", "Sala de tintas", "Control de calidad", "Mantención", "Logística", "Control de plagas", "SGI"]
+  const PREFIJO_SOLICITUD = "Solicitud de cierre: "
   const ESTADO_AREA = { PENDIENTE: "Pendiente", CONFORME: "Conforme", OBSERVADO: "Observado", NO_APLICA: "No aplica" }
 
   class CierreNpController {
@@ -32,7 +34,7 @@ if (!window.CierreNpController) {
 
     // Lo que la persona puede cambiar en pantalla: sirve para avisar antes de salir sin guardar.
     foto() {
-      return JSON.stringify([this._lineas, ...["cnObs", "cnOrigen", "cnManualCant", "cnManualResp"].map(id => this.$(id)?.value ?? "")])
+      return JSON.stringify([this._lineas, ...["cnObs", "cnSolicitud", "cnOrigen", "cnManualCant", "cnManualResp"].map(id => this.$(id)?.value ?? "")])
     }
 
     confirmarSalida() {
@@ -205,12 +207,13 @@ if (!window.CierreNpController) {
       if (v) {
         this.$("cnOrigen").value = v.origenFabricada
         if (v.origenFabricada === "MANUAL") { this.$("cnManualCant").value = v.cantidadFabricada ?? ""; this.$("cnManualResp").value = v.responsableFabricada || "" }
-        this.$("cnObs").value = v.observaciones || ""
+        this.leerObservaciones(v.observaciones)
         try { this._lineas = JSON.parse(v.justificacionesJson || "[]") } catch { this._lineas = [] }
       } else {
-        // El origen de lo fabricado lo elige la persona: liberado, fabricado y despachado no son equivalentes.
+        // El origen de lo fabricado lo elige la persona: liberado, fabricado y despachado no son equivalentes (liberado y
+        // despachado se muestran aparte como referencias principales).
         this.$("cnOrigen").value = ""
-        this.$("cnObs").value = ""
+        this.leerObservaciones("")
         this._lineas = []
         this.sugeridas()
       }
@@ -282,10 +285,19 @@ if (!window.CierreNpController) {
         ["Liberado a Productos Terminados", sinFolios ? null : it.liberadoPt ?? null, "Folios de liberación QCS"],
         ["Ingresado a bodega", C.ingresadoItem(this._carga, it), "Entradas SAP con la NP (por código de producto)"],
         ["Despachado neto", it.despachado ?? null, C.reglaDespachoAnterior([it]) ? "NO VALIDADO. " + C.AVISO_REGLA_ANTERIOR : "SAP: guías y facturas directas, menos devoluciones y reingresos por nota de crédito"],
+        this.filaDespachoConforme(it),
         ["Liberado menos despachado", sinFolios || it.liberadoPt === null || it.liberadoPt === undefined || it.despachado === null || it.despachado === undefined ? null : it.liberadoPt - it.despachado, "Diferencia entre dos fuentes: no es merma ni inventario"],
         ...this.etapasInventario(it),
         ...(saldos === null ? [["Saldo por bodega (QCS)", null, "Liberaciones QCS no disponibles"]] : saldos.map(([b, v]) => [`Saldo QCS en ${b}`, v, "Según movimientos de folios QCS; no es el inventario SAP actual"]))
       ]
+    }
+
+    // Mariela (02-12): el producto devuelto no recuperable se destruye con certificado y se descuenta del despacho conforme.
+    filaDespachoConforme(it) {
+      const x = C.despachoConforme(this._carga, it, this._cierre?.baseJustificacion?.devoluciones)
+      if (!x) return ["Despacho de producto conforme", null, "Requiere despachos SAP y certificados de la NP (API sin actualizar o fuente no disponible)"]
+      const sin = x.sinCondicion.length ? ` Sin certificado (condición no registrada, no se supone recuperable): ${x.sinCondicion.join(", ")}.` : ""
+      return ["Despacho de producto conforme", x.valor, `Despachado neto menos ${C.num(x.descontado)} destruidas por no recuperables con NC SAP sin reingreso (las devoluciones y NC con reingreso ya están restadas).${sin}`]
     }
 
     // Inventario SAP de los lotes de la NP: es el stock de hoy, no el que había al cerrar.
@@ -299,15 +311,35 @@ if (!window.CierreNpController) {
       return filas
     }
 
+    // El origen de la solicitud (cliente o SGI) se guarda como primera línea de las observaciones: sin cambiar el esquema.
+    leerObservaciones(texto) {
+      const lineas = String(texto || "").split("\n")
+      const sol = lineas[0]?.startsWith(PREFIJO_SOLICITUD) ? lineas.shift().slice(PREFIJO_SOLICITUD.length).trim() : ""
+      this.$("cnSolicitud").value = ["Cliente", "Área SGI"].includes(sol) ? sol : ""
+      this.$("cnObs").value = lineas.join("\n")
+    }
+
+    observacionesParaGuardar() {
+      const sol = this.$("cnSolicitud").value
+      return [sol ? PREFIJO_SOLICITUD + sol : "", this.$("cnObs").value.trim()].filter(Boolean).join("\n")
+    }
+
     renderAreas() {
       const el = this.$("cnAreasBody")
       if (!el) return
       const v = this._cierre?.vigente
       const areas = this._cierre?.areas
       this.$("cnAreaForm").style.display = v && C.puedeEditar("cierre-np") ? "" : "none"
+      const sel = this.$("cnArea")
+      if (sel && !sel.options.length) sel.innerHTML = AREAS_CIERRE.map(a => `<option value="${C.esc(a)}">${C.esc(a)}</option>`).join("")
       if (!areas) { el.innerHTML = `<tr><td colspan="6">${this._errorCierre ? ND : "El servidor no entrega estados por área (API sin actualizar)"}</td></tr>`; return }
-      el.innerHTML = areas.length ? [...areas].reverse().map(a => `<tr><td>${C.esc(a.area)}</td><td>${C.esc(ESTADO_AREA[a.estado] || a.estado)}</td><td>${C.esc(C.txt(a.observacion))}</td><td>${C.esc(a.usuario)}</td><td>${C.fechaHora(a.fecha)}</td><td>${C.esc(a.version)}${v && a.version !== v.version ? " (anterior)" : ""}</td></tr>`).join("")
-        : `<tr><td colspan="6" style="text-align:center;">${v ? "Sin estados por área registrados" : "Guarda el cierre antes de registrar áreas"}</td></tr>`
+      // Participación: la última respuesta de cada área en la versión vigente; sin respuesta se dice, no se supone.
+      const ultima = area => [...areas].reverse().find(a => a.area === area && v && a.version === v.version)
+      const resumen = v ? `<tr><td colspan="6" style="background:rgba(100,116,139,.12);font-weight:700;">Participación de las áreas (versión ${C.esc(v.version)})</td></tr>`
+        + AREAS_CIERRE.map(area => { const a = ultima(area); return `<tr><td>${C.esc(area)}</td><td>${a ? C.esc(ESTADO_AREA[a.estado] || a.estado) : `<span class="subtitle">Sin respuesta</span>`}</td><td>${a ? C.esc(C.txt(a.observacion)) : ""}</td><td>${a ? C.esc(a.usuario) : ""}</td><td>${a ? C.fechaHora(a.fecha) : ""}</td><td></td></tr>` }).join("")
+        + `<tr><td colspan="6" style="background:rgba(100,116,139,.12);font-weight:700;">Historial</td></tr>` : ""
+      el.innerHTML = resumen + (areas.length ? [...areas].reverse().map(a => `<tr><td>${C.esc(a.area)}</td><td>${C.esc(ESTADO_AREA[a.estado] || a.estado)}</td><td>${C.esc(C.txt(a.observacion))}</td><td>${C.esc(a.usuario)}</td><td>${C.fechaHora(a.fecha)}</td><td>${C.esc(a.version)}${v && a.version !== v.version ? " (anterior)" : ""}</td></tr>`).join("")
+        : `<tr><td colspan="6" style="text-align:center;">${v ? "Sin estados por área registrados" : "Guarda el cierre antes de registrar áreas"}</td></tr>`)
     }
 
     async guardarArea() {
@@ -348,8 +380,11 @@ if (!window.CierreNpController) {
     // Un certificado solo se suma como justificación si la destrucción está confirmada y solo por la parte que no se
     // registró antes como merma. La emisión por sí sola no acredita destrucción física.
     certificadoSumable(x) {
-      // Nunca más que lo efectivamente destruido.
-      const cant = Math.min(Number(x?.cantidadSinMerma) || 0, x?.cantidadEjecutada === null || x?.cantidadEjecutada === undefined ? Infinity : Number(x.cantidadEjecutada))
+      // Nunca más que lo efectivamente destruido. Lo destruido de una devolución o NC ya fue fabricado y despachado: no
+      // justifica la diferencia solicitado − fabricado (se refleja en el despacho conforme); sumarlo sería contarlo dos veces.
+      const devuelto = (this._cierre?.baseJustificacion?.devoluciones || []).filter(l => String(l.certificadoId) === String(x?.id) && (l.mermaId === null || l.mermaId === undefined))
+        .reduce((a, l) => a + Number(l.cantidad || 0), 0)
+      const cant = Math.min((Number(x?.cantidadSinMerma) || 0) - devuelto, x?.cantidadEjecutada === null || x?.cantidadEjecutada === undefined ? Infinity : Number(x.cantidadEjecutada))
       if (!x?.ejecutada || cant <= 0 || this._lineas.some(l => l.origen === `CERT:${x.id}`)) return 0
       return cant
     }
@@ -452,6 +487,7 @@ if (!window.CierreNpController) {
       // Solo vista: la justificación y las observaciones se leen, no se editan.
       const soloVista = !C.puedeEditar("cierre-np")
       this.$("cnObs").readOnly = soloVista
+      this.$("cnSolicitud").disabled = soloVista
       if (soloVista) this.$("cnJustBody").querySelectorAll("input,select").forEach(x => { x.disabled = true })
     }
 
@@ -473,7 +509,7 @@ if (!window.CierreNpController) {
       if (C.itemAmbiguo(this._carga, it.item)) { alert("El ítem tiene más de un código de producto: el cierre no se puede guardar sin mezclarlos."); return }
       const body = {
         cantidadSolicitada: c.solicitada, cantidadFabricada: c.fabricada, origenFabricada: origen,
-        responsableFabricada: origen === "MANUAL" ? this.$("cnManualResp").value.trim() : "", observaciones: this.$("cnObs").value.trim(), estado,
+        responsableFabricada: origen === "MANUAL" ? this.$("cnManualResp").value.trim() : "", observaciones: this.observacionesParaGuardar(), estado,
         justificaciones: this._lineas.map(l => ({ concepto: l.concepto, cantidad: Number(l.cantidad) || 0, certeza: l.certeza, origen: l.origen || "" })),
         np: this._carga.np, item: it.item,
         evidencia: C.evidenciaItem(this._carga, it, { fabricada: c.fabricada, origenFabricada: origen, registrosQcc: C.registrosQcc(this._errorCierre ? null : this._cierre?.baseJustificacion) }),
@@ -499,7 +535,7 @@ if (!window.CierreNpController) {
         ["Fecha y hora de emisión", new Date().toLocaleString("es-CL")], ["NP", this._carga.np], ["Ítem", it?.item], ["Cliente", C.txt(this._carga.data?.ordenes?.[0]?.Cliente)], ["Producto", C.txt(it?.descripcion)],
         ["Cantidad solicitada", c.solicitada ?? ND], ["Cantidad fabricada", c.fabricada ?? "PENDIENTE DE CONFIRMACIÓN"], ["Origen de la cantidad fabricada", c.origen], ["Responsable de la cantidad manual", this.responsableManual() || "No aplica"],
         ["Diferencia", c.dif ?? ND], ["Cumplimiento %", c.cumpl === null ? ND : Number(c.cumpl.toFixed(2))], ["Total justificado", c.justificado], ["Diferencia pendiente", c.pendiente ?? ND],
-        ["Observaciones", this.$("cnObs").value || "-"], ["Responsable", C.usuarioActual()]])
+        ["Solicitud de cierre", this.$("cnSolicitud").value || "-"], ["Observaciones", this.$("cnObs").value || "-"], ["Responsable", C.usuarioActual()]])
       C.hoja(wb, "Justificación", "Detalle de pérdidas justificadas", ["Concepto", "Cantidad (unidades)", "Certeza", "Origen"], this._lineas.map(l => [l.concepto, Number(l.cantidad) || 0, l.certeza, this.origenLegible(l.origen)]))
       C.hoja(wb, "Etapas", "Producción, liberación, inventario y despacho del ítem", ["Concepto", "Cantidad (unidades)", "Qué significa"], this.etapas().map(([a, v, q]) => [a, v ?? ND, q]))
       C.hoja(wb, "Certificados", "Certificados de destrucción relacionados", ["Certificado", "Estado", "Cant. a destruir", "Contada como merma", "Ejecutada", "Cant. efectivamente destruida"],
@@ -533,7 +569,7 @@ if (!window.CierreNpController) {
         <h2>Certificados relacionados</h2><table><thead><tr><th>Certificado</th><th>Estado</th><th>Cant.</th><th>Destrucción ejecutada</th></tr></thead><tbody>${certs}</tbody></table>
         <h2>Producción, liberación, inventario y despacho</h2><table><thead><tr><th>Concepto</th><th>Cantidad (unid.)</th><th>Qué significa</th></tr></thead><tbody>${this.etapas().map(([a, v, q]) => `<tr><td>${e(a)}</td><td style="text-align:right">${v === null ? ND : C.num(v)}</td><td>${e(q)}</td></tr>`).join("")}</tbody></table>
         <h2>Estado por área (informativo)</h2><table><thead><tr><th>Área</th><th>Estado</th><th>Observación</th><th>Usuario</th><th>Fecha</th><th>Versión</th></tr></thead><tbody>${(this._cierre?.areas || []).map(a => `<tr><td>${e(a.area)}</td><td>${e(ESTADO_AREA[a.estado] || a.estado)}</td><td>${e(C.txt(a.observacion))}</td><td>${e(a.usuario)}</td><td>${e(C.fechaHora(a.fecha))}</td><td>${e(a.version)}</td></tr>`).join("") || `<tr><td colspan="6">Sin estados por área registrados</td></tr>`}</tbody></table>
-        <h2>Observaciones</h2><p>${e(this.$("cnObs").value || "-")}</p></body></html>`)
+        <h2>Observaciones</h2><p>Solicitud de cierre: ${e(this.$("cnSolicitud").value || "-")}</p><p>${e(this.$("cnObs").value || "-")}</p></body></html>`)
     }
 
     destroy() {

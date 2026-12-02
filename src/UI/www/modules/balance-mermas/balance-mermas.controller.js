@@ -94,7 +94,8 @@ if (!window.BalanceMermasController) {
         else if (id === "btnBmPdfBalance") this.pdfBalance()
         else if (id === "btnBmVerCalidad" && this._carga) C.irA("trazabilidad", { np: this._carga.np, item: this.item(), tab: "calidad" })
         else if (id === "btnBmExcelMermas") this.exportarMermas()
-        else if (id === "btnBmConciliar" || e.target.closest?.("[data-bm-conciliar]")) this.conciliar()
+        else if (id === "btnBmConciliar") this.conciliar()
+        else if (e.target.closest?.("[data-bm-conciliar]")) this.conciliarEtapa(e.target.closest("[data-bm-conciliar]").dataset.bmConciliar)
         else if (id === "btnBmNuevaMerma" || id === "btnBmNuevaMerma2") this.modalMerma()
         const det = e.target.closest?.("[data-bm-detalle]")
         if (det) this.verDetalle(det.dataset.bmDetalle)
@@ -218,20 +219,35 @@ if (!window.BalanceMermasController) {
         const rango = f.fechaDesde ? (f.fechaHasta && f.fechaHasta !== f.fechaDesde ? `${C.fecha(f.fechaDesde)} – ${C.fecha(f.fechaHasta)}` : C.fecha(f.fechaDesde)) : "-"
         const dif = f.diferencia === null || f.diferencia === undefined ? `<span class="subtitle">No calculable</span>`
           : f.diferenciaEsPendienteDespacho ? `${C.num(f.diferencia)} <span class="subtitle">pendiente de despacho (no es merma)</span>`
-          : f.diferencia > 0 ? `<b style="color:#b45309;">${C.num(f.diferencia)}</b> <span class="subtitle">POR CONCILIAR</span>`
+          : f.diferencia > 0 ? `<b style="color:#b45309;">${C.num(f.diferencia)}</b> <span class="subtitle">POR CONCILIAR${f.etapaAnterior ? ` · perdidas entre ${C.esc(f.etapaAnterior)} y ${C.esc(f.etapa)}` : ""}</span>`
           : f.diferencia < 0 ? `<b style="color:#b91c1c;">${C.num(f.diferencia)}</b> <span class="subtitle">excede la entrada: revisar</span>` : "0"
         const unidad = f.base ? ` <span class="subtitle">${f.base === "PLIEGOS" ? "pliegos" : "unid."}</span>` : ""
         return `<tr>
           <td><b>${C.esc(f.etapa)}</b>${unidad}</td><td>${rango}</td><td>${C.esc(C.txt(f.maquinas))}</td><td>${celda(f.entrada)}</td><td>${celda(f.procesado)}</td>
           <td>${celda(f.equivalentes)}</td><td>${celda(f.salidaConforme)}</td><td>${C.esc(this.mermaTexto(f.mermaConfirmada, f.mermaConfirmadaSinConvertir))}</td><td>${C.esc(this.mermaTexto(f.mermaEstimada, f.mermaEstimadaSinConvertir))}</td>
           <td>${celda(f.retenido)}</td><td><span class="subtitle">${ND}</span></td><td><span class="subtitle">${ND}</span></td><td>${dif}</td><td>${C.esc(f.estado)}</td>
-          <td style="white-space:nowrap;"><button class="btn-secondary" style="padding:2px 8px;" data-bm-detalle="${C.esc(f.etapa)}">Ver detalle</button> ${f.etapa !== "Despacho" ? `<button class="btn-secondary" style="padding:2px 8px;" data-bm-registrar="${C.esc(f.etapa)}" data-requiere-editar>Registrar merma</button>` : ""}${f.diferencia > 0 && !f.diferenciaEsPendienteDespacho && this.puedeConciliar() ? ` <button class="btn-secondary" style="padding:2px 8px;" data-bm-conciliar>Conciliar diferencia</button>` : ""}</td></tr>`
+          <td style="white-space:nowrap;"><button class="btn-secondary" style="padding:2px 8px;" data-bm-detalle="${C.esc(f.etapa)}">Ver detalle</button> ${f.etapa !== "Despacho" ? `<button class="btn-secondary" style="padding:2px 8px;" data-bm-registrar="${C.esc(f.etapa)}" data-requiere-editar>Registrar merma</button>` : ""}${f.diferencia > 0 && !f.diferenciaEsPendienteDespacho && f.etapa !== "Despacho" ? ` <button class="btn-secondary" style="padding:2px 8px;" data-bm-conciliar="${C.esc(f.etapa)}" data-requiere-editar>Conciliar diferencia</button>` : ""}</td></tr>`
       }).join("") : `<tr><td colspan="15" style="text-align:center;">Sin datos de procesos para esta NP</td></tr>`
     }
 
     // Conciliar es justificar la diferencia con sus respaldos (05.05): se hace en Cierre de NP con la misma NP e ítem.
     puedeConciliar() {
       return window.CalidadNp.destinosNp("balance-mermas").some(d => d.modulo === "cierre-np")
+    }
+
+    async defectos() {
+      if (!this._calidad) this._calidad = await C.calidadDeNp(this._carga.np)
+      return C.defectosExistentes(this._calidad)
+    }
+
+    // Conciliar una diferencia (Mariela, 02-12): entre qué procesos se perdieron unidades, cuántas y por qué. Se registra
+    // como merma de la etapa con su motivo; el balance ya resta las mermas de la etapa, así la pérdida no se cuenta dos
+    // veces y el Cierre la toma como una línea más.
+    conciliarEtapa(etapa) {
+      const f = (this._balance?.filas || []).find(x => x.etapa === etapa)
+      if (!f || !(f.diferencia > 0)) return
+      this.modalMerma({ proceso: etapa, cantidad: f.diferencia, unidad: f.base || "UNIDADES", conciliacion: true,
+        observaciones: `Conciliación del balance: ${C.num(f.diferencia)} ${f.base === "PLIEGOS" ? "pliegos" : "unidades"} perdidas entre ${f.etapaAnterior || "la etapa anterior"} y ${etapa}.` })
     }
 
     conciliar() {
@@ -470,9 +486,9 @@ if (!window.BalanceMermasController) {
           <div class="form-group"><label>Turno</label><input type="text" id="bmfTurno" list="bmfTurnos" placeholder="Ej: Día"><datalist id="bmfTurnos"><option value="Día"><option value="Tarde"><option value="Noche"></datalist></div>
           <div class="form-group"><label>Máquina</label><input type="text" id="bmfMaquina" list="bmfMaquinas"><datalist id="bmfMaquinas">${maquinas.map(m => `<option value="${C.esc(m)}">`).join("")}</datalist></div>
           <div class="form-group"><label>Corrida (FPS)</label><select id="bmfCorrida"><option value="">—</option>${corridas.map(s => opt(String(s.RecordKey), `${C.fecha(s.ProductionStartDate || s.SetupStartDate)} ${s.Maquina || ""} (${C.num(s.ProductionQuantity)})`)).join("")}</select></div>
-          <div class="form-group"><label>Defecto</label><input type="text" id="bmfDefecto" placeholder="Describe o vincula un defecto existente"></div>
-          <div class="form-group"><label>Cantidad *</label><input type="number" min="0" step="any" id="bmfCantidad"></div>
-          <div class="form-group"><label>Unidad *</label><select id="bmfUnidad">${opt("UNIDADES", "Unidades")}${opt("PLIEGOS", "Pliegos")}</select></div>
+          <div class="form-group"><label>Defecto</label><input type="text" id="bmfDefecto" list="bmfDefectos" placeholder="Elige un defecto existente o vincula una inspección"><datalist id="bmfDefectos"></datalist></div>
+          <div class="form-group"><label>Cantidad *</label><input type="number" min="0" step="any" id="bmfCantidad" value="${C.esc(pre.cantidad ?? "")}"></div>
+          <div class="form-group"><label>Unidad *</label><select id="bmfUnidad">${opt("UNIDADES", "Unidades", pre.unidad === "UNIDADES")}${opt("PLIEGOS", "Pliegos", pre.unidad === "PLIEGOS")}</select></div>
           <div class="form-group"><label>Pallet</label><select id="bmfPallet"><option value="">—</option>${opt("ROJO", "Rojo")}${opt("AZUL", "Azul")}${opt("UNIDADES", "Unidades")}</select></div>
           <div class="form-group"><label>Evidencia (foto, máx. 10 MB)</label><input type="file" id="bmfEvidencia" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
         </div>
@@ -480,15 +496,16 @@ if (!window.BalanceMermasController) {
           <label><input type="radio" name="bmfMetodo" value="CONTADA"> Contada</label> &nbsp;
           <label><input type="radio" name="bmfMetodo" value="MEDIDA"> Medida</label> &nbsp;
           <label><input type="radio" name="bmfMetodo" value="ESTIMADA" checked> Estimada</label></div>
-        <div class="form-group"><label>Observaciones</label><textarea id="bmfObs" rows="2" style="width:100%"></textarea></div>
+        <div class="form-group"><label>Observaciones</label><textarea id="bmfObs" rows="2" style="width:100%">${C.esc(pre.observaciones || "")}</textarea></div>
         <div style="display:flex;gap:8px;align-items:center;"><button class="btn-secondary" id="bmfVincular" type="button">Vincular defecto existente</button><span id="bmfVinculado" class="subtitle">Sin vincular</span></div>
         <p class="subtitle">La frecuencia de un defecto no es una cantidad: si la inspección solo registra su presencia, ingresa tú la cantidad afectada.</p>`
       let origen = null
-      const ov = C.modal("bmModalMerma", "Registro de merma", cuerpo, "Guardar", async o => {
+      const ov = C.modal("bmModalMerma", pre.conciliacion ? `Conciliar diferencia — ${pre.proceso}` : "Registro de merma", cuerpo, "Guardar", async o => {
         const metodo = o.querySelector('input[name="bmfMetodo"]:checked')?.value
         const cantidad = o.querySelector("#bmfCantidad").value
         if (cantidad === "" || !Number.isFinite(Number(cantidad)) || Number(cantidad) < 0) return "Indica una cantidad válida (0 o más)"
         if (!o.querySelector("#bmfFecha").value) return "Indica la fecha"
+        if (pre.conciliacion && !o.querySelector("#bmfDefecto").value.trim()) return "Indica el motivo de la pérdida (defecto)"
         const itSap = items.filter(i => String(i.item) === o.querySelector("#bmfItem").value)
         const body = {
           ...(itSap.length === 1 ? C.itemSap(this._carga, itSap[0]) : {}),
@@ -510,6 +527,7 @@ if (!window.BalanceMermasController) {
         await this.recargarMermas()
         this.tab("mermas")
       })
+      this.defectos().then(v => C.llenarDatalist(ov.querySelector("#bmfDefectos"), v))
       // La corrida de FPS ya trae su máquina: se copia sin pisar lo que haya escrito el usuario.
       let maquinaCopiada = ""
       ov.querySelector("#bmfCorrida").onchange = e => {

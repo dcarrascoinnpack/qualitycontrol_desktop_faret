@@ -1021,7 +1021,7 @@ if (!window.TrazabilidadController) {
       const nv = (d.notaVenta || []).find(l => l.Cancelada !== "Y" && lineas.has(Number(l.LineNum))) || null
       const ordenes = d.ordenes || []
       const unir = valores => [...new Set(valores.filter(v => v !== null && v !== undefined && String(v).trim() !== ""))].join(", ") || ND
-      const factor = window.CalidadNp?.factorConfirmado?.({ factores: String(this._sgi?.np) === String(this._integral.np) ? this._sgi.factores : null }, i.item) ?? null
+      const fac = this.factorDe(i.item)
       const inicios = (d.sesiones || []).filter(s => Number(s.Status) === 1).map(s => String(s.ProductionStartDate || s.SetupStartDate || "")).filter(Boolean).sort()
       const guias = this.guiasTecnicas(d)
       return [
@@ -1030,11 +1030,11 @@ if (!window.TrazabilidadController) {
         ["Estado de la nota de venta", nv ? (nv.DocStatus === "O" ? "Abierta" : nv.DocStatus === "C" ? "Cerrada" : this.txt(nv.DocStatus)) : ND],
         ["Entrega comprometida", nv?.DocDueDate ? this.fechaCorta(nv.DocDueDate) : ND], ["Línea(s) de la NV en SAP (LineNum)", unir(i.lineasNv || [])],
         ["Cantidad solicitada", `${this.num(i.solicitado)} ${i.unidad || ""}`.trim()], ["Liberado PT (QCS)", this.num(i.liberadoPt)], ["Despachado (SAP)", this.num(i.despachado)],
-        ["Pendiente de despacho (estimado)", this.num(this.pendienteDespacho(i))], ["Unidades por pliego", factor ? `${this.num(factor)} (confirmado)` : "Sin factor confirmado"],
+        ["Pendiente de despacho (estimado)", this.num(this.pendienteDespacho(i))], ["Unidades por pliego", fac ? `${this.num(fac.valor)} (${fac.origen})` : this.sinFactor()],
         ["OT de la NP", unir(ordenes.map(o => o.OrdenTrabajo))], ["NV FARET de la NP", unir(ordenes.map(o => o.NotaVentaFaret))],
         ["Estado de la OT en FPS", unir(ordenes.filter(o => String(o.EstadoOt ?? "").trim()).map(o => `${o.OrdenTrabajo}: ${String(o.EstadoOt).trim()}`))],
         ["Fabricación de la NP (FPS)", inicios.length ? `${this.fechaCorta(inicios[0])} a ${this.fechaCorta(inicios[inicios.length - 1])}` : ND],
-        ["Guía técnica de la NP (texto libre FPS)", unir(guias.map(g => g.texto))], ["Perfil (maestro SAP vigente)", this.textoPerfil(i)], ["Revisión de guía y molde", "No disponible: sin fuente vinculada"]
+        ["Guía técnica de la NP (texto libre FPS)", unir(guias.map(g => g.texto))], ["Perfil (maestro SAP vigente)", this.textoPerfil(i)], ["Revisión de guía y molde usada en fabricación", "Pendiente: Desarrollo confirmará dónde se guarda el histórico (lo mostrado es lo vigente, no necesariamente lo usado)"]
       ]
     }
 
@@ -1791,7 +1791,7 @@ if (!window.TrazabilidadController) {
         if (!d?.consumos) return ND
         const lotes = d.consumos.flatMap(c => c.lotes || [])
         const conOrigen = lotes.filter(l => l.origenDocNum).length
-        return lotes.length ? `${lotes.length} lote(s) de material consumido, ${conOrigen} con documento de origen en SAP (ver Materiales; sus adjuntos no están clasificados)` : "SAP no registra lotes consumidos para esta NP"
+        return lotes.length ? `${lotes.length} lote(s) de material consumido, ${conOrigen} con documento de origen en SAP (ver Materiales). Los CoA de proveedores se guardan en SAP: revisa los adjuntos del documento de origen; no se asocian solos a un material (ubicación exacta por confirmar con José)` : "SAP no registra lotes consumidos para esta NP"
       }
       if (codigo === "TIN-LOTE") {
         if (!d?.consumos) return ND
@@ -2012,7 +2012,9 @@ if (!window.TrazabilidadController) {
       document.getElementById("trzFactorBody").innerHTML = lista.map(i => {
         const conf = s.factores.find(f => f.item === i.item && f.estado === "CONFIRMADO")
         const pend = s.factores.find(f => f.item === i.item && f.estado === "PROPUESTO")
-        const confTxt = conf ? `<b>${this.num(conf.unidadesPorPliego, 4)}</b> <span class="subtitle">confirmado por ${this.esc(conf.confirmadoPor)} el ${this.fechaCorta(conf.fechaConfirmacion)}</span>` : `<span style="color:#b45309;">Sin confirmar</span>`
+        const enUso = this.factorDe(i.item)
+        const confTxt = conf ? `<b>${this.num(conf.unidadesPorPliego, 4)}</b> <span class="subtitle">confirmado por ${this.esc(conf.confirmadoPor)} el ${this.fechaCorta(conf.fechaConfirmacion)}</span>`
+          : enUso ? `<b>${this.num(enUso.valor, 4)}</b> <span class="subtitle">${this.esc(enUso.origen)} (en uso)</span>` : `<span style="color:#b45309;">${this.esc(this.sinFactor())}</span>`
         const pendTxt = pend ? `${this.num(pend.unidadesPorPliego, 4)} <span class="subtitle">propuesto por ${this.esc(pend.propuestoPor)} el ${this.fechaCorta(pend.fechaPropuesta)}${pend.observacion ? " — " + this.esc(pend.observacion) : ""}</span>` : "-"
         const acc = []
         if (edit) acc.push(`<button class="btn-secondary" style="padding:2px 8px;" data-trzfac="proponer" data-item="${i.item}" data-requiere-editar>${conf || pend ? "Proponer cambio" : "Proponer factor"}</button>`)
@@ -2136,8 +2138,8 @@ if (!window.TrazabilidadController) {
       const campo = (lab, html) => `<div class="form-group" style="margin-bottom:8px;"><label>${lab}</label>${html}</div>`
       if (acc === "proponer") {
         this.modalSgi(`Proponer factor — NP ${np}, ítem ${item}`,
-          campo("Unidades por pliego (mayor que 0, hasta 4 decimales)", `<input type="number" id="trzFacValor" min="0.0001" step="0.0001">`)
-          + campo("Observación / fuente del dato (opcional)", `<input type="text" id="trzFacObs" maxlength="500" placeholder="Ej: guía técnica rev. 3">`)
+          campo("Unidades por pliego (mayor que 0, hasta 4 decimales)", `<input type="number" id="trzFacValor" min="0.0001" step="0.0001" value="${this.esc(window.CalidadNp?.factorFps?.(this._integral?.data) ?? "")}">`)
+          + campo("Observación / fuente del dato (opcional)", `<input type="text" id="trzFacObs" maxlength="500" placeholder="Ej: guía técnica rev. 3" value="${window.CalidadNp?.factorFps?.(this._integral?.data) ? "Sugerido por FPS: N° de moldes" : ""}">`)
           + `<div class="subtitle">Queda como propuesta: no se usará en cálculos hasta que un usuario autorizado la confirme.</div>`, "Proponer", async ov => {
           const v = Number(ov.querySelector("#trzFacValor").value)
           if (!(v > 0)) return "Ingresa un valor mayor que 0"
@@ -2234,10 +2236,23 @@ if (!window.TrazabilidadController) {
       return codigos.length === 1 ? codigos[0] : null
     }
 
+    // Sin factor confirmado: se muestra la sugerencia de FPS, que no entra en cálculos hasta confirmarla.
+    sinFactor() {
+      const fps = window.CalidadNp?.factorFps?.(this._integral?.data)
+      return fps ? `Sin factor confirmado (FPS registra ${this.num(fps)} moldes: confirmar si son unidades por pliego)` : "Sin factor confirmado"
+    }
+
+    // Factor de la NP (común a sus ítems, Mariela 02-12): solo confirmado.
+    factorDe(item) {
+      const factores = String(this._sgi?.np) === String(this._integral?.np) ? this._sgi.factores : null
+      return window.CalidadNp?.factorNp?.({ factores, data: this._integral?.data }, item) ?? null
+    }
+
+    // Para convertir corridas de la NP (FPS no las separa por ítem) solo con un ítem: con varios, el resultado mezclaría
+    // unidades de productos distintos (Mariela: cada ejercicio es por ítem; no sumar ítems).
     factorUnico() {
       const items = this._integral?.data?.items || []
-      const conf = (this._sgi?.factores || []).filter(f => f.estado === "CONFIRMADO")
-      return items.length === 1 && conf.length === 1 ? Number(conf[0].unidadesPorPliego) : null
+      return items.length === 1 ? this.factorDe(items[0].item)?.valor ?? null : null
     }
 
     // Corridas válidas (no anuladas) de un proceso, o el motivo por el que no hay filas que mostrar.
@@ -2299,7 +2314,7 @@ if (!window.TrazabilidadController) {
       const guias = this.guiasTecnicas(d).map(g => `OT ${g.ot}: ${g.texto}`).join("\n")
       bloques.push({
         titulo: "GUÍA TÉCNICA",
-        texto: `Guía técnica (texto registrado en FPS):\n${guias || SI}\nPerfil (maestro SAP vigente): ${items.filter(i => i.perfil).map(i => `ítem ${dato(i.item)}: ${this.textoPerfil(i)}`).join("; ") || SI}.\nRevisión de guía y molde estructurados: ${SI}.\nRuta registrada en FPS: ${ruta || SI}.\nFactor unidades por pliego: ${factor ? n(factor) + " (confirmado)" : "NO CONFIRMADO"}.`,
+        texto: `Guía técnica (texto registrado en FPS):\n${guias || SI}\nPerfil (maestro SAP vigente): ${items.filter(i => i.perfil).map(i => `ítem ${dato(i.item)}: ${this.textoPerfil(i)}`).join("; ") || SI}.\nRevisión de guía y molde estructurados: ${SI}.\nRuta registrada en FPS: ${ruta || SI}.\nFactor unidades por pliego: ${factor ? `${n(factor)} (${this.factorDe(items[0]?.item)?.origen || "confirmado"})` : "NO CONFIRMADO"}.`,
       })
       bloques.push({ titulo: "PROCESOS" })
       for (const def of PROCESOS_V05) {

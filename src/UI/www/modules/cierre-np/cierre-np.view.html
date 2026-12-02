@@ -91,6 +91,10 @@
       </div>
       <div id="cnTotales" style="margin-top:8px;"></div>
       <div id="cnAvisos" class="subtitle" style="margin-top:6px;"></div>
+      <div class="form-group" style="margin-top:8px; max-width:320px;">
+        <label for="cnSolicitud">Solicitud de cierre</label>
+        <select id="cnSolicitud"><option value="">— Sin indicar —</option><option value="Cliente">Cliente</option><option value="Área SGI">Área SGI</option></select>
+      </div>
       <div class="form-group" style="margin-top:8px;">
         <label for="cnObs">Observaciones</label>
         <textarea id="cnObs" rows="2" style="width:100%"></textarea>
@@ -116,10 +120,10 @@
 
     <div class="card" style="margin-bottom: 16px;">
       <div class="module-title" style="font-size:16px;">Estado del cierre por área</div>
-      <p class="subtitle">Informativo: las áreas y sus responsables aún no están definidos por Calidad, por eso no habilitan ni bloquean el cierre. Cada cambio queda en el historial.</p>
+      <p class="subtitle">Participan todas las áreas: cada una registra su respuesta. Quién aprueba definitivamente el cierre aún no está definido, por eso estos estados no habilitan ni bloquean el cierre. Cada cambio queda en el historial.</p>
       <div id="cnAreaForm" style="display:none; margin-bottom:8px;">
         <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
-          <div class="form-group" style="margin:0;"><label for="cnArea">Área</label><input type="text" id="cnArea" maxlength="100" placeholder="Ej: Bodega"></div>
+          <div class="form-group" style="margin:0;"><label for="cnArea">Área</label><select id="cnArea"></select></div>
           <div class="form-group" style="margin:0;"><label for="cnAreaEstado">Estado</label><select id="cnAreaEstado"><option value="PENDIENTE">Pendiente</option><option value="CONFORME">Conforme</option><option value="OBSERVADO">Observado</option><option value="NO_APLICA">No aplica</option></select></div>
           <div class="form-group" style="margin:0; flex:1; min-width:200px;"><label for="cnAreaObs">Observación</label><input type="text" id="cnAreaObs" maxlength="500"></div>
           <button class="btn-secondary" id="btnCnArea" data-requiere-editar>Registrar estado</button>
