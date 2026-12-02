@@ -116,7 +116,9 @@ acceso SQL de solo lectura disponible a Claude está declarado solo para `FARET_
 - API INNPACK `62b0b2e` (tope por folio; DLL SHA256 `B19F30F8A8C472AC…`, SDK 10.0.404; sin SQL). **Sin desplegar:**
   producción sigue en `6c95fb8`. El escritorio funciona con ambas. Requiere que la API productiva tenga configurado FPS
   (la misma sección `FpsApi` que ya usa para liberaciones); si no, rechaza los certificados que referencien folios.
-- **02-12 (local, sin commit):** API INNPACK con `GET api/trazabilidad-documentos/mantencion` (lectura de MCC, sin SQL).
+- **02-12:** escritorio `3432f31`, web `6c4ff0b` (contrato 345/345) y API INNPACK `16cfa2b`, commits locales sin push.
+  **No hay instalador ni paquete con estos cambios** (decisión del usuario: se genera uno solo, consolidado, tras las
+  próximas solicitudes de desarrollo). API INNPACK con `GET api/trazabilidad-documentos/mantencion` (lectura de MCC, sin SQL).
   Configuración nueva en el servidor, sección `MccLectura`: `UseApi`, `BaseUrl` (`https://api.faret.cl/mantenimiento`),
   `Origin` (`https://mcc.faret.cl`), `Usuario`, `Contrasena` (cuenta propia en `CuentasIntegracionLectura` de MCC, no
   la de SPAD) y `Activos` (copia del valor de `FPS_FARET_MANT_ASSET_MAP`). Sin configurar responde "no configurada" y el
