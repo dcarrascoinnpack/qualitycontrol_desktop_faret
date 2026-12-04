@@ -11,9 +11,9 @@
     <RootNamespace>QualityControlCenter</RootNamespace>
 
     <!-- VERSIONADO -->
-    <Version>1.8.42</Version>
-    <AssemblyVersion>1.8.42</AssemblyVersion>
-    <FileVersion>1.8.42</FileVersion>
+    <Version>1.8.43</Version>
+    <AssemblyVersion>1.8.43</AssemblyVersion>
+    <FileVersion>1.8.43</FileVersion>
 
     <!-- ICONO -->
     <ApplicationIcon>logo2.ico</ApplicationIcon>
