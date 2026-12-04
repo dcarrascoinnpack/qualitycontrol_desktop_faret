@@ -1,0 +1,141 @@
+<div class="module inm-module">
+
+  <!-- ===== Listado ===== -->
+  <section id="inmListado">
+    <div class="module-header">
+      <div>
+        <div class="module-title">Inventario de Muestras</div>
+        <div class="subtitle">Muestras de caja master y fondos archivadas por Calidad INNPACK.</div>
+      </div>
+      <div class="module-actions">
+        <button class="btn-primary" id="inmBtnNuevo">+ Nuevo registro desde NP</button>
+        <button class="btn-secondary" id="inmBtnManual">+ Registro manual</button>
+        <button class="btn-secondary" id="inmBtnExcel">Exportar Excel</button>
+        <button class="btn-secondary" id="inmBtnPdf">Exportar PDF</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="inm-filtros">
+        <div><label>Troquel desde</label><input type="date" id="inmDesde"></div>
+        <div><label>Troquel hasta</label><input type="date" id="inmHasta"></div>
+        <div><label>NP (Faret o Innpack)</label><input id="inmNp" inputmode="numeric" placeholder="Ej: 22782 o 3996"></div>
+        <div><label>Cliente</label><input id="inmCliente" placeholder="Contiene..."></div>
+        <div><label>SKU, descripción u otro texto</label><input id="inmTexto" placeholder="Contiene..."></div>
+        <div><label>Área</label><select id="inmArea" data-catalogo="area" data-todos="Todas"></select></div>
+        <div><label>Fondo o master</label><select id="inmFondo" data-catalogo="fondoMaster" data-todos="Todos"></select></div>
+        <div><label>Disponibilidad</label><select id="inmDisp" data-catalogo="disponibilidad" data-todos="Todas"></select></div>
+        <div><label>Muestra de archivo</label><select id="inmArchivo" data-catalogo="muestraArchivo" data-todos="Todas" data-pendiente="1"></select></div>
+        <div><label>Carpeta</label><select id="inmCarpeta" data-catalogo="carpeta" data-todos="Todas" data-pendiente="1"></select></div>
+        <div class="inm-check"><label><input type="checkbox" id="inmAnuladas"> Incluir anuladas</label></div>
+        <div class="inm-botones"><button class="btn-primary" id="inmBtnBuscar">Buscar</button><button class="btn-secondary" id="inmBtnLimpiar">Limpiar</button></div>
+      </div>
+    </div>
+
+    <div id="inmMensaje" class="inm-mensaje" style="display:none"></div>
+
+    <div class="inm-tabla-wrap">
+      <table class="inm-tabla" id="inmTabla">
+        <thead><tr>
+          <th>Fecha de troquel</th><th>NP Faret</th><th>NP Innpack</th><th>Pliego</th><th>Cliente</th><th>SKU</th><th>Descripción</th>
+          <th>Perfil</th><th>PxP (pliego)</th><th>Área</th><th>Embalaje</th><th>Fondo o master</th><th>Disponibilidad</th>
+          <th>Muestra de archivo</th><th>Carpeta</th><th>Observaciones</th><th>Origen</th><th class="inm-no-exportar"></th>
+        </tr></thead>
+        <tbody id="inmCuerpo"></tbody>
+      </table>
+    </div>
+    <div class="inm-pie">
+      <span id="inmContador">0 registros</span>
+      <span>Orden por fecha de troquel (pendientes al final) · «No disponible» en rojo · celda amarilla = marca de la planilla</span>
+    </div>
+  </section>
+
+  <!-- ===== Nuevo desde NP ===== -->
+  <section id="inmNuevo" style="display:none">
+    <div class="module-header">
+      <div>
+        <div class="module-title">Nuevo registro desde NP</div>
+        <div class="subtitle">Escribe la NP Faret o Innpack y presiona Enter. Se leen FPS (orden, pliegos y troquel) y SAP (perfil). Solo completas lo que falta.</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="inm-busqueda">
+        <div><label>NP (Faret o Innpack)</label><input id="inmNuevoNp" inputmode="numeric" autocomplete="off"></div>
+        <button class="btn-primary" id="inmBtnConsultar">Buscar en FPS</button>
+        <span id="inmNuevoEstado" class="inm-estado"></span>
+      </div>
+      <div id="inmOrdenes" class="inm-ordenes" style="display:none"></div>
+      <div id="inmAvisos"></div>
+    </div>
+
+    <div class="card" id="inmPaso1" style="display:none">
+      <p class="inm-titulo-sec">1. Elige los pliegos / componentes a registrar</p>
+      <div class="inm-tabla-wrap inm-tabla-auto">
+        <table class="inm-tabla">
+          <thead><tr><th></th><th>Pliego</th><th>Componente (SKU)</th><th>Descripción</th><th>Perfil</th><th>Fecha de troquel (sesión FPS)</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="inmComponentes"></tbody>
+        </table>
+      </div>
+      <div id="inmAvisoRepetido" class="inm-aviso" style="display:none">
+        <span id="inmAvisoRepetidoTexto"></span>
+        <input id="inmMotivoRepetido" maxlength="500" placeholder="Motivo (ej.: Segunda entrada)">
+      </div>
+    </div>
+
+    <div class="card" id="inmPaso2" style="display:none">
+      <p class="inm-titulo-sec">2. Completa lo que falta (se aplica a los <b id="inmCantidad">0</b> seleccionados)</p>
+      <div class="inm-form" id="inmFormComun"></div>
+      <div class="inm-leyenda"><span class="inm-origen f">FPS</span> leído de FPS <span class="inm-origen s">SAP</span> leído de SAP <span class="inm-origen h">HISTORIAL</span> sugerido del último registro del mismo SKU o cliente (editable) · * obligatorio</div>
+      <div class="inm-acciones">
+        <button class="btn-primary" id="inmBtnRegistrar" data-requiere-editar>Registrar</button>
+        <button class="btn-secondary" id="inmBtnCancelarNuevo">Cancelar</button>
+      </div>
+    </div>
+    <div class="inm-acciones" id="inmVolverNuevo"><button class="btn-secondary" id="inmBtnVolver">Volver al listado</button></div>
+  </section>
+
+  <!-- ===== Registro manual ===== -->
+  <section id="inmManual" style="display:none">
+    <div class="module-header">
+      <div>
+        <div class="module-title">Registro manual</div>
+        <div class="subtitle">Solo cuando FPS no tiene la NP o no responde. Queda marcado como «Manual»; nunca se completa con supuestos. Al escribir el SKU, SAP completa descripción y perfil.</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="inm-form" id="inmFormManual"></div>
+      <div id="inmManualMensaje" class="inm-mensaje" style="display:none"></div>
+      <div id="inmManualRepetido" class="inm-aviso" style="display:none">
+        <span>⚠ Ya existe un registro con la misma NP, pliego, SKU y descripción. Si es una nueva muestra, indica el motivo:</span>
+        <input id="inmManualMotivo" maxlength="500" placeholder="Motivo (ej.: Segunda entrada)">
+      </div>
+      <div class="inm-acciones">
+        <button class="btn-primary" id="inmBtnRegistrarManual" data-requiere-editar>Registrar</button>
+        <button class="btn-secondary" id="inmBtnCancelarManual">Cancelar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Detalle: editar / historial / anular ===== -->
+  <div id="inmModal" class="inm-modal-fondo" style="display:none">
+    <div class="inm-modal">
+      <header><span id="inmModalTitulo"></span><button class="btn-secondary" id="inmBtnCerrarModal" title="Cerrar">Cerrar</button></header>
+      <div class="inm-modal-cuerpo">
+        <div class="inm-form" id="inmFormDetalle"></div>
+        <p class="inm-nota" id="inmNotaDetalle"></p>
+        <p class="inm-titulo-sec">Historial</p>
+        <table class="inm-tabla inm-historial"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody id="inmHistorial"></tbody></table>
+        <div class="inm-acciones inm-entre">
+          <button class="btn-primary" id="inmBtnGuardar" data-requiere-editar>Guardar cambios</button>
+          <button class="btn-danger" id="inmBtnAnular" data-requiere-editar>Anular registro</button>
+        </div>
+        <div class="inm-anular" id="inmPanelAnular" style="display:none">
+          <p class="inm-titulo-sec">Anular registro (no se borra: queda visible con «Incluir anuladas»)</p>
+          <label>Motivo *</label>
+          <textarea id="inmMotivoAnular" rows="2" maxlength="500" placeholder="Ej.: registrada dos veces por error"></textarea>
+          <div class="inm-acciones"><button class="btn-danger" id="inmBtnConfirmarAnular" data-requiere-editar>Confirmar anulación</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

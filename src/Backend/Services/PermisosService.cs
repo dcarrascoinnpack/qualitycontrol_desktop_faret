@@ -54,6 +54,8 @@ namespace QualityControlCenter.Services
             ["cierre-np"] = new("INNPACK", new[] { "calidadNp.cierre" }),
             ["certificados-destruccion"] = new("INNPACK", new[] { "calidadNp.certificados" }),
             ["formularios"] = new("INNPACK", new[] { "formularios" }),
+            // Inventario de Muestras: VER por defecto (NivelPorRol); EDITAR solo con permiso personalizado o ADMIN_TI.
+            ["inventario-muestras"] = new("INNPACK", new[] { "inventarioMuestras" }),
             ["usuarios"] = new("INNPACK", new[] { "usuarios" }),
             // Administración de planta (operadores, inspectores, máquinas, áreas): oculto por rol; solo ADMIN_TI o permiso personalizado.
             ["admin-planta"] = new("INNPACK", new[] { "adminPlanta" }),
@@ -130,6 +132,7 @@ namespace QualityControlCenter.Services
             "faret.talleresExternos.catalogos",
             "faretLab.consumoPapel", // consumo de papel por NV (solo lectura, app Consumo de Papel)
             "formularios.abrirPdf",
+            "inventarioMuestras.consultarNp", "inventarioMuestras.sugerencias", "inventarioMuestras.exportarExcel", "inventarioMuestras.articuloSap", // lecturas (FPS, SAP, historial)
             "inicio.getDashboard",
             "liberacionCalidad.inspectores",
             "maquinasSeguimiento.obtenerResumen",
@@ -282,6 +285,17 @@ namespace QualityControlCenter.Services
                 if (_empresa == "INNPACK" && (action.StartsWith("trazabilidad.") || action.StartsWith("calidadNp."))
                     && ModulosCalidadNp.All(m => NivelEfectivoSinLock(m) == SinAcceso))
                     return "No tienes acceso a este módulo.";
+
+                // Inventario de Muestras (solo INNPACK): consultarNp va directo a FPS/SAP, así que se exige el módulo venga de donde
+                // venga la acción, igual que en Clasificación de pallets.
+                if (action.StartsWith("inventarioMuestras."))
+                {
+                    var nivelInventario = NivelEfectivoSinLock("inventario-muestras");
+                    if (_empresa != "INNPACK" || nivelInventario == SinAcceso)
+                        return "No tienes acceso a este módulo.";
+                    if (!EsLectura(action) && nivelInventario != Editar)
+                        return "Solo vista: no tienes permiso para modificar datos en este módulo.";
+                }
 
                 // Eliminar formularios (borrado físico, irreversible): solo ADMIN_TI.
                 if (action == "formularios.eliminar" && !EsAdminTiSinLock())
@@ -450,6 +464,10 @@ namespace QualityControlCenter.Services
             // Dato sensible por persona: nadie lo ve por rol; solo ADMIN_TI o un permiso personalizado.
             if (modulo is "evaluacion-operadores" or "faret-evaluacion-operadores" or "faret-evaluacion-maquinas" or "admin-planta" or "faret-admin-planta")
                 return SinAcceso;
+
+            // Inventario de Muestras: VER por defecto; EDITAR solo por autorización explícita (misma regla en la API).
+            if (modulo == "inventario-muestras")
+                return Ver;
 
             if (empresa != "FARET")
                 return Editar;

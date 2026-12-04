@@ -18,10 +18,11 @@ const MIGRACIONES = [
     "2026_11_muestra_laboratorio_ensayos_auditoria_anulacion", "2026_11_alertas_atendidas",
     "2026_11_control_documental_validaciones", "2026_11_control_documental_codigo_unico_activos",
     "2026_11_trazabilidad_documentos_factor", "2026_11_calidad_np_mermas_cierre_destruccion",
-    "2026_11_calidad_np_mermas_cierre_destruccion_evidencia", "2026_12_calidad_np_cumplimiento_PROPUESTA"
+    "2026_11_calidad_np_mermas_cierre_destruccion_evidencia", "2026_12_calidad_np_cumplimiento_PROPUESTA",
+    "2026_12_inventario_muestras"
 ]
 // Estas exigen un respaldo reciente: se hace uno real de la base desechable en vez de apagar la guarda.
-const CON_RESPALDO = ["2026_11_alertas_atendidas", "2026_11_control_documental_validaciones", "2026_12_calidad_np_cumplimiento_PROPUESTA"]
+const CON_RESPALDO = ["2026_11_alertas_atendidas", "2026_11_control_documental_validaciones", "2026_12_calidad_np_cumplimiento_PROPUESTA", "2026_12_inventario_muestras"]
 const MODULOS = ["trazabilidad", "balance-mermas", "cierre-np", "certificados-destruccion"]
 
 const canal = c.canalLocalDb()
@@ -48,6 +49,8 @@ if (!existe()) {
         const preparado = sql.replace(/^﻿/, "")
             .replace(/^\s*USE\s+\[?calidad_db\]?\s*;?\s*$/gim, "")
             .replace(/(DECLARE\s+@DryRun\s+BIT\s*=\s*)1/i, "$10")
+            // La base desechable se llama calidad_db_aislado: solo se omite la comprobación del NOMBRE (el resto de guardas corre).
+            .replace(/DB_NAME\(\)\s*<>\s*N'calidad_db'/g, "1 = 0")
         const e = errores(sqlcmd(preparado))
         console.log(`${e.length ? "AVISO" : "ok   "} ${nombre}${e.length ? ` (${e.length} mensajes)` : ""}`)
         if (e.length) problemas.push({ nombre, errores: e })

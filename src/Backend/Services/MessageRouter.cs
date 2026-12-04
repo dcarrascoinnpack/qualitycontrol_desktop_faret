@@ -9,6 +9,7 @@ using QualityControlCenter.Backend.Services.FpsApi;
 using QualityControlCenter.Backend.Services.InnpackApi;
 using QualityControlCenter.Backend.Services.PlanificacionApi;
 using QualityControlCenter.Modules.Auth;
+using QualityControlCenter.Modules.InventarioMuestras;
 using QualityControlCenter.Modules.CertificadosLiberacion;
 using QualityControlCenter.Modules.DespachosDiarios;
 using QualityControlCenter.Modules.ControlDocumental;
@@ -276,6 +277,11 @@ namespace QualityControlCenter.Services
                 else if (action.StartsWith("calidadNp"))
                 {
                     var handler = new CalidadNpHandler(_innpackClient);
+                    rawResult = await handler.Handle(action, data);
+                }
+                else if (action.StartsWith("inventarioMuestras."))
+                {
+                    var handler = new InventarioMuestrasHandler(_innpackClient, _fpsRegistroProduccion, _sapRecepcionClient);
                     rawResult = await handler.Handle(action, data);
                 }
                 else if (action.StartsWith("formularios"))
