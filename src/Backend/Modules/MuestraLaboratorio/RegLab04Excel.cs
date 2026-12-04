@@ -29,9 +29,11 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
         private static readonly string[] EtapasSustrato = { "ControlRecepcion", "Corrugado", "Monotapa" };
         private static readonly string[] Grupos = { "Liner", "Onda", "Cartulina" };
 
-        public static byte[] Construir(JsonElement m, string? tipoOndaNombre, byte[]? logo)
+        // npFaretInnpack: texto del campo «NP Faret – Innpack» resuelto en FPS (ArticulosNpResolver.TextoNpFaretInnpack).
+        // null = la NP registrada tal cual (comportamiento anterior).
+        public static byte[] Construir(JsonElement m, string? tipoOndaNombre, byte[]? logo, string? npFaretInnpack = null)
         {
-            using var wb = ConstruirLibro(m, tipoOndaNombre, logo);
+            using var wb = ConstruirLibro(m, tipoOndaNombre, logo, npFaretInnpack);
             using var ms = new MemoryStream();
             wb.SaveAs(ms);
             return ms.ToArray();
@@ -39,14 +41,15 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
 
         // PDF REG-LAB-04: el mismo libro que el Excel (misma fuente y mismos valores) renderizado a HTML
         // imprimible; el front lo imprime/guarda como PDF. No hay una segunda lógica de datos.
-        public static string ConstruirHtml(JsonElement m, string? tipoOndaNombre, byte[]? logo)
+        public static string ConstruirHtml(JsonElement m, string? tipoOndaNombre, byte[]? logo, string? npFaretInnpack = null)
         {
-            using var wb = ConstruirLibro(m, tipoOndaNombre, logo);
+            using var wb = ConstruirLibro(m, tipoOndaNombre, logo, npFaretInnpack);
             return RegLab04Html.Render(wb, $"REG-LAB-04 · Muestra #{Int(m, "id")}");
         }
 
-        private static XLWorkbook ConstruirLibro(JsonElement m, string? tipoOndaNombre, byte[]? logo)
+        private static XLWorkbook ConstruirLibro(JsonElement m, string? tipoOndaNombre, byte[]? logo, string? npFaretInnpack)
         {
+            var npTexto = string.IsNullOrWhiteSpace(npFaretInnpack) ? Str(m, "np") : npFaretInnpack;
             var ensayos = Arr(m, "ensayos").ToList();
             // M10: las hojas de formato REG-LAB-04 llevan solo ensayos Finalizados (igual que el informe en
             // pantalla); los borradores "En ensayo" y los anulados quedan únicamente en "Resultados del
@@ -87,17 +90,17 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
             var pagina = 1;
             foreach (var h in hojas)
             {
-                if (h == "Sustratos") HojaSustratos(wb, m, sustrato, tipoOndaNombre, logo, pagina++, total);
-                else HojaComplejo(wb, m, complejo, tipoOndaNombre, logo, pagina++, total);
+                if (h == "Sustratos") HojaSustratos(wb, m, sustrato, tipoOndaNombre, logo, pagina++, total, npTexto);
+                else HojaComplejo(wb, m, complejo, tipoOndaNombre, logo, pagina++, total, npTexto);
             }
-            HojaResultados(wb, m, ensayos, tipoOndaNombre, logo, pagina, total);
+            HojaResultados(wb, m, ensayos, tipoOndaNombre, logo, pagina, total, npTexto);
             return wb;
         }
 
         // =====================================================================
         // Hoja 1: SUSTRATOS (12 columnas, página 299 del registro físico)
         // =====================================================================
-        private static void HojaSustratos(XLWorkbook wb, JsonElement m, List<JsonElement> ensayos, string? onda, byte[]? logo, int pagina, int total)
+        private static void HojaSustratos(XLWorkbook wb, JsonElement m, List<JsonElement> ensayos, string? onda, byte[]? logo, int pagina, int total, string npTexto)
         {
             var h = new Hoja(wb.Worksheets.Add("Sustratos"), 12);
             for (var g = 0; g < 3; g++)
@@ -109,7 +112,7 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
             var (fecha, hora) = FechaHoraEnsayo(m);
             h.Seccion("IDENTIFICACIÓN MUESTRA");
             h.Fila(new[] { 2, 4, 2, 2, 1, 1 }, new object?[] { "Registro de producción", RegistroProduccion(m), "Fecha de ensayo", fecha, "Hora de inicio", hora }, etiquetas: new[] { 0, 2, 4 }, ajustar: true, alto: 22);
-            h.Fila(new[] { 2, 2, 1, 1, 2, 4 }, new object?[] { "NP Faret – Innpack", Str(m, "np"), "Tipo de onda", onda ?? "", "Operador", Str(m, "operadorTexto") }, etiquetas: new[] { 0, 2, 4 });
+            h.Fila(new[] { 2, 2, 1, 1, 2, 4 }, new object?[] { "NP Faret – Innpack", npTexto, "Tipo de onda", onda ?? "", "Operador", Str(m, "operadorTexto") }, etiquetas: new[] { 0, 2, 4 });
             h.Fila(new[] { 2, 4, 2, 4 }, new object?[] { "Máquina", Str(m, "maquina"), "Analista", Analistas(m) }, etiquetas: new[] { 0, 2 });
 
             bool EsMonotapa(JsonElement e) => Str(m, "origen") == "Monotapa" && Str(e, "tipoEnsayo") == "HUMEDAD";
@@ -245,7 +248,7 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
         // =====================================================================
         // Hoja 2: COMPLEJO (14 columnas, página 300 del registro físico)
         // =====================================================================
-        private static void HojaComplejo(XLWorkbook wb, JsonElement m, List<JsonElement> ensayos, string? onda, byte[]? logo, int pagina, int total)
+        private static void HojaComplejo(XLWorkbook wb, JsonElement m, List<JsonElement> ensayos, string? onda, byte[]? logo, int pagina, int total, string npTexto)
         {
             var h = new Hoja(wb.Worksheets.Add("Complejo"), 14);
             for (var c = 1; c <= 14; c++) h.Ws.Column(c).Width = 7.4;
@@ -253,7 +256,7 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
             var (fecha, hora) = FechaHoraEnsayo(m);
             h.Seccion("IDENTIFICACIÓN MUESTRA");
             h.Fila(new[] { 3, 5, 2, 2, 1, 1 }, new object?[] { "Registro de producción", RegistroProduccion(m), "Fecha de ensayo", fecha, "Hora de inicio", hora }, etiquetas: new[] { 0, 2, 4 }, ajustar: true, alto: 22);
-            h.Fila(new[] { 3, 3, 1, 1, 2, 4 }, new object?[] { "NP Faret – Innpack", Str(m, "np"), "Tipo de onda", onda ?? "", "Operador", Str(m, "operadorTexto") }, etiquetas: new[] { 0, 2, 4 });
+            h.Fila(new[] { 3, 3, 1, 1, 2, 4 }, new object?[] { "NP Faret – Innpack", npTexto, "Tipo de onda", onda ?? "", "Operador", Str(m, "operadorTexto") }, etiquetas: new[] { 0, 2, 4 });
             h.Fila(new[] { 3, 5, 2, 4 }, new object?[] { "Máquina", Str(m, "maquina"), "Analista", Analistas(m) }, etiquetas: new[] { 0, 2 });
             var origen = Str(m, "origen");
             h.Fila(new[] { 14 }, new object?[] {
@@ -394,7 +397,7 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
         // =====================================================================
         // Hoja 3: RESULTADOS DEL SISTEMA (todo lo registrado, incluidos históricos y anulados)
         // =====================================================================
-        private static void HojaResultados(XLWorkbook wb, JsonElement m, List<JsonElement> ensayos, string? onda, byte[]? logo, int pagina, int total)
+        private static void HojaResultados(XLWorkbook wb, JsonElement m, List<JsonElement> ensayos, string? onda, byte[]? logo, int pagina, int total, string npTexto)
         {
             var h = new Hoja(wb.Worksheets.Add("Resultados del sistema"), 12);
             var anchos = new[] { 11, 10, 11, 9, 12, 7, 11, 13, 22, 11, 13, 20 };
@@ -406,10 +409,10 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
                 ("ID muestra", Str(m, "id")), ("Estado del registro", Str(m, "estado")),
                 ("Etapa productiva", Str(m, "origen")), ("Tipo de muestra", Str(m, "tipoMuestra")),
                 ("Origen del material", Str(m, "origenMaterial")), ("Tipo de control", Str(m, "tipoControl")),
-                ("NP", Str(m, "np")), ("Cliente", Str(m, "cliente")),
+                ("NP Faret – Innpack", npTexto), ("Cliente", Str(m, "cliente")),
                 ("Código producto", Str(m, "codigoProducto")), ("Descripción", Str(m, "descripcion")),
                 ("Formato (FPS)", Str(m, "formatoFps")), ("Tipo de onda", onda ?? ""),
-                ("Dimensiones nominales", Dimensiones(m)), ("", ""),
+                ("Dimensiones nominales", Dimensiones(m)), ("NP registrada", Str(m, "np")),
                 ("Proceso (FPS)", Str(m, "procesoTextoFps")), ("Registro de producción", RegistroProduccion(m)),
                 ("Fecha producción (FPS)", Str(m, "fechaProduccionFps")), ("Operador", Str(m, "operadorTexto")),
                 ("Máquina", Str(m, "maquina")), ("Turno", Str(m, "turno")),

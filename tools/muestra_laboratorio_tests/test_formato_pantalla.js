@@ -2,7 +2,9 @@
 // ECT "Promedio fuerza", y que el informe impreso conserve su formato. Uso: node test_formato_pantalla.js
 const fs = require("fs"), path = require("path");
 global.window = {};
-global.document = { getElementById: () => null };
+global.document = { getElementById: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ style: {} }) };
+// Desde 1.8.41 (Paso 191) el formato de 2 decimales vive en window.FormatoNumero (shared/utils.js): se carga antes del controlador.
+eval(fs.readFileSync(path.join(__dirname, "../../src/UI/www/shared/utils.js"), "utf8"));
 eval(fs.readFileSync(path.join(__dirname, "../../src/UI/www/modules/muestra-laboratorio/muestra-laboratorio.controller.js"), "utf8"));
 const C = window.MuestraLaboratorioController;
 const c = new C();
@@ -33,8 +35,9 @@ c._em = { cfg, soloLectura: true };
 ok("Ver muestras: promedio con 2 decimales", /Promedio: 112,02 lbf/.test(c._emTextoPromedio({ completaGuardada: true, promedioGuardado: 112.0200, unidad: "lbf" })));
 ok("Ver muestras: resultado de determinación con 2 decimales", /Fuerza: 99,12 lbf/.test(c._emTextoResultadosDet(cfg, { valida: true, resultados: { fuerza: 99.1234 } })));
 c._em = { cfg, soloLectura: false };
-ok("Edición en vivo conserva los decimales de la configuración (4)", /Fuerza: 99,1234/.test(c._emTextoResultadosDet(cfg, { valida: true, resultados: { fuerza: 99.1234 } })));
+// Regla vigente desde 1.8.41 (Paso 191): toda visualización usa 2 decimales (FormatoNumero), también en edición.
+ok("Edición en vivo: 2 decimales (regla común desde 1.8.41)", /Fuerza: 99,12 lbf/.test(c._emTextoResultadosDet(cfg, { valida: true, resultados: { fuerza: 99.1234 } })));
 const otros = [{ etiqueta: "Resistencia", valor: 7.12345, unidad: "lbf/m", codigo: "resultado:r" }];
 ok("Informe (_emTextoOtros sin flag) conserva sus decimales; con flag usa 2", /7,12345|7,1235|7,12/.test(c._emTextoOtros(cfg, otros)) && /7,12 /.test(c._emTextoOtros(cfg, otros, true)));
-ok("Informe: _metaEnsayo sin cambios (valor crudo del ensayo)", /Resultado: 45.6789 /.test(c._metaEnsayo(ect)));
+ok("Informe: _metaEnsayo con 2 decimales (regla común desde 1.8.41)", /Resultado: 45,68 /.test(c._metaEnsayo(ect)));
 console.log(fallos ? `\n${fallos} FALLOS` : "\nTODAS PASARON"); process.exit(fallos ? 1 : 0);

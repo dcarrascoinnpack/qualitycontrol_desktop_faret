@@ -419,12 +419,13 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
                     catch { }
 
                     var np = muestra.TryGetProperty("np", out var npEl) && npEl.ValueKind == JsonValueKind.String ? (npEl.GetString() ?? "") : "";
+                    var npFaretInnpack = await NpFaretInnpackAsync(np, muestra);
                     foreach (var c in Path.GetInvalidFileNameChars())
                         np = np.Replace(c, '_');
                     // PDF REG-LAB-04: mismo libro que el Excel renderizado a HTML imprimible (una sola fuente de datos).
                     if (action == "muestraLab.exportarPdf")
-                        return Ok(new { fileName = $"REG-LAB-04_{np}_{id}.pdf", html = RegLab04Excel.ConstruirHtml(muestra, tipoOnda, logo) });
-                    var bytes = RegLab04Excel.Construir(muestra, tipoOnda, logo);
+                        return Ok(new { fileName = $"REG-LAB-04_{np}_{id}.pdf", html = RegLab04Excel.ConstruirHtml(muestra, tipoOnda, logo, npFaretInnpack) });
+                    var bytes = RegLab04Excel.Construir(muestra, tipoOnda, logo, npFaretInnpack);
                     return Ok(new { fileName = $"REG-LAB-04_{np}_{id}.xlsx", base64 = Convert.ToBase64String(bytes) });
                 }
 
@@ -1135,6 +1136,29 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
 
         // Desenvuelve el shape ApiResponse<T> {success,message,data,errors} de
         // QualityControlInnpack.Api — mismo criterio ya usado en UsuariosHandler.cs/TalleresExternosHandler.cs.
+        // Campo «NP Faret – Innpack» del REG-LAB-04: ambos correlativos de la orden FPS de la muestra (misma
+        // regla que el listado, ArticulosNpResolver.OrdenDeMuestra). Solo lectura; si FPS no está o falla,
+        // la NP registrada marcada como no verificada. Nunca impide exportar.
+        private async Task<string> NpFaretInnpackAsync(string np, JsonElement muestra)
+        {
+            long idProceso = 0;
+            if (muestra.TryGetProperty("idProcesoFps", out var ip) && ip.ValueKind == JsonValueKind.Number)
+                ip.TryGetInt64(out idProceso);
+            if (_fpsRegistroProduccion.IsConfigured && long.TryParse(np.Trim(), out var npNum) && npNum > 0 && npNum <= 999999999)
+            {
+                try
+                {
+                    var (ok, datos, _) = await _fpsRegistroProduccion.ObtenerRegistrosLaboratorioAsync(npNum);
+                    var orden = ok && datos != null ? ArticulosNpResolver.OrdenDeMuestra(datos, idProceso) : null;
+                    if (orden != null)
+                        return ArticulosNpResolver.TextoNpFaretInnpack(
+                            ArticulosNpResolver.NpLimpia(orden.NpFaret), ArticulosNpResolver.NpLimpia(orden.NpInnpack), np);
+                }
+                catch { }
+            }
+            return ArticulosNpResolver.TextoNpFaretInnpack("", "", np);
+        }
+
         private static bool TryUnwrapApiResponse(string body, out JsonElement data, out string error)
         {
             data = default;

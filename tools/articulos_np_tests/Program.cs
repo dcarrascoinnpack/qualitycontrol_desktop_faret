@@ -99,8 +99,24 @@ CheckL("proceso que no está en FPS → PROCESO_NO_ENCONTRADO", Fmt(res[10]) == 
 CheckL("fps-api anterior → NO_DISPONIBLE", Fmt(res[11]) == "NO_DISPONIBLE:", Fmt(res[11]));
 CheckL("NP no encontrada en FPS", Fmt(res[12]) == "NP_NO_ENCONTRADA:", Fmt(res[12]));
 CheckL("FPS con error 500", Fmt(res[13]) == "FPS_NO_DISPONIBLE:", Fmt(res[13]));
-lock (pedidos) CheckL("una sola consulta completa por NP; ninguna para la muestra sin proceso",
+lock (pedidos) CheckL("una sola consulta completa por NP (la muestra sin proceso comparte la de su NP)",
     pedidos.Count(p => p == "4137|full") == 1 && pedidos.Count(p => p == "777|full") == 1 && !pedidos.Any(p => p.EndsWith("|solo")), string.Join(";", pedidos));
+// ---------------- 2b. NP Faret / NP Innpack (1.8.42) ----------------
+string Nps(ArticulosNpResolver.Resultado r) => $"{r.NpFaret}|{r.NpInnpack}";
+CheckL("NP con proceso → NP Faret y NP Innpack de su orden", Nps(res[0]) == "23132|4137", Nps(res[0]));
+CheckL("sin proceso y una sola orden → NP de esa orden (ítem sigue SIN_ITEM_ELEGIDO)", Nps(res[3]) == "23132|4137" && res[3].Estado == "SIN_ITEM_ELEGIDO", Nps(res[3]));
+CheckL("orden solo FARET → NP Faret, NP Innpack vacía", Nps(res[5]) == "23259|", Nps(res[5]));
+CheckL("NP en dos órdenes: el proceso decide (orden 10)", Nps(res[8]) == "777|4062", Nps(res[8]));
+CheckL("NP en dos órdenes: el proceso decide (orden 11, sin NP Faret)", Nps(res[9]) == "|777", Nps(res[9]));
+CheckL("proceso que no está en FPS → sin NP verificada", Nps(res[10]) == "|", Nps(res[10]));
+CheckL("NP no encontrada / FPS caído → sin NP verificada", Nps(res[12]) == "|" && Nps(res[13]) == "|", Nps(res[12]) + " " + Nps(res[13]));
+var amb = await Resolver((777, 0));
+CheckL("sin proceso y NP en dos órdenes → ambigua: sin NP verificada", Nps(amb[0]) == "|" && amb[0].Estado == "SIN_ITEM_ELEGIDO", Nps(amb[0]));
+CheckL("texto REG-LAB-04: ambas NP", ArticulosNpResolver.TextoNpFaretInnpack("23132", "4137", "4137") == "23132 – 4137");
+CheckL("texto REG-LAB-04: falta una", ArticulosNpResolver.TextoNpFaretInnpack("", "777", "777") == "- – 777");
+CheckL("texto REG-LAB-04: sin orden → NP registrada sin verificar", ArticulosNpResolver.TextoNpFaretInnpack("", "", "555") == "555 (registrada, sin verificar en FPS)");
+CheckL("texto REG-LAB-04: sin NP → vacío (el libro usa la registrada)", ArticulosNpResolver.TextoNpFaretInnpack("", "", " ") == "");
+
 CheckL("MismoItem: '1' = '01', 'A' = 'a', vacío ≠ vacío",
     ArticulosNpResolver.MismoItem("1", "01") && ArticulosNpResolver.MismoItem("A", "a") && !ArticulosNpResolver.MismoItem("", "") && !ArticulosNpResolver.MismoItem("1", "2"));
 

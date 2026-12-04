@@ -37,6 +37,12 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
             // Ítem elegido → artículo(s) de la NV INNPACK (normalmente uno).
             public List<ItemArticulo> Items { get; set; } = new();
             public string Estado { get; set; } = "";
+
+            // NP Faret / NP Innpack de la orden FPS de la muestra (FPS entrega ambos correlativos).
+            // Solo se llenan si la orden es inequívoca: la del proceso FPS guardado o, sin proceso,
+            // la única orden que FPS devuelve para la NP. Si no, quedan "" (nunca se adivina).
+            public string NpFaret { get; set; } = "";
+            public string NpInnpack { get; set; } = "";
         }
 
         public sealed class ItemArticulo
@@ -70,6 +76,34 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
             return (await Task.WhenAll(tareas)).ToList();
         }
 
+        // Orden FPS de la muestra: la del proceso guardado; sin proceso, solo si FPS devuelve una única orden.
+        public static OrdenLaboratorioFpsDto? OrdenDeMuestra(RegistrosLaboratorioFpsDto datos, long idProceso)
+        {
+            if (idProceso > 0)
+            {
+                var proceso = datos.Procesos.FirstOrDefault(p => p.IdProceso == idProceso);
+                return proceso == null ? null : datos.Ordenes.FirstOrDefault(o => o.OrdenTrabajo == proceso.OrdenTrabajo);
+            }
+            return datos.Ordenes.Count == 1 ? datos.Ordenes[0] : null;
+        }
+
+        // FPS usa "0" o vacío cuando la orden no tiene ese correlativo.
+        public static string NpLimpia(string? np)
+        {
+            var s = (np ?? "").Trim();
+            return s == "0" ? "" : s;
+        }
+
+        // "NP Faret – NP Innpack" para el campo del mismo nombre del REG-LAB-04. Sin orden inequívoca,
+        // la NP registrada tal cual, marcada como no verificada.
+        public static string TextoNpFaretInnpack(string npFaret, string npInnpack, string npRegistrada)
+        {
+            if (npFaret.Length > 0 || npInnpack.Length > 0)
+                return $"{(npFaret.Length > 0 ? npFaret : "-")} – {(npInnpack.Length > 0 ? npInnpack : "-")}";
+            var reg = (npRegistrada ?? "").Trim();
+            return reg.Length > 0 ? $"{reg} (registrada, sin verificar en FPS)" : "";
+        }
+
         private static async Task<T> ConLimite<T>(SemaphoreSlim limite, Func<Task<T>> fn)
         {
             await limite.WaitAsync();
@@ -93,11 +127,6 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
             Func<long, Task<(bool ok, RegistrosLaboratorioFpsDto? datos, string? error)>> obtener)
         {
             var r = new Resultado { Np = np, IdProcesoFps = idProceso };
-            if (idProceso <= 0)
-            {
-                r.Estado = SinItemElegido;
-                return r;
-            }
 
             (bool ok, RegistrosLaboratorioFpsDto? datos, string? error) consulta;
             try { consulta = await obtener(np); }
@@ -109,6 +138,17 @@ namespace QualityControlCenter.Modules.MuestraLaboratorio
                 return r;
             }
             var datos = consulta.datos;
+            var ordenNp = OrdenDeMuestra(datos, idProceso);
+            if (ordenNp != null)
+            {
+                r.NpFaret = NpLimpia(ordenNp.NpFaret);
+                r.NpInnpack = NpLimpia(ordenNp.NpInnpack);
+            }
+            if (idProceso <= 0)
+            {
+                r.Estado = SinItemElegido;
+                return r;
+            }
             if (!datos.ArticulosInnpackDisponible)
             {
                 r.Estado = NoDisponible;

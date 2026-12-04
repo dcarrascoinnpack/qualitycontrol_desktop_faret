@@ -237,8 +237,13 @@
     margin-bottom: 8px;
 }
 
-/* Detalle de la muestra (Registros → Ver): líneas verticales discretas entre columnas. Solo visual. */
+/* Aviso bajo los filtros: qué NP equivalentes se buscaron (NP Faret / NP Innpack). */
+.mlb-filtro-np-nota { margin-top: 8px; font-size: 12px; color: #475569; }
+
+/* Detalle de la muestra (Registros → Ver) y listado de registros: líneas verticales discretas entre columnas. Solo visual. */
 #mlbModalDetalle .table th + th,
-#mlbModalDetalle .table td + td {
+#mlbModalDetalle .table td + td,
+#mlbTablaMuestras th + th,
+#mlbTablaMuestras td + td {
     border-left: 1px solid #D8DEE9;
 }

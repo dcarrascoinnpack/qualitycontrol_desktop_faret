@@ -497,7 +497,7 @@ if (!window.MuestraLaboratorioController) {
 
     async cargarLista() {
       const body = document.getElementById("mlbMuestrasBody")
-      body.innerHTML = '<tr><td colspan="12" style="text-align:center;">Cargando...</td></tr>'
+      body.innerHTML = '<tr><td colspan="13" style="text-align:center;">Cargando...</td></tr>'
 
       try {
         const estado = this.deepLinkEstado || document.getElementById("mlbFiltroEstado")?.value || ""
@@ -512,22 +512,17 @@ if (!window.MuestraLaboratorioController) {
         const analistaNombre = document.getElementById("mlbFiltroAnalista")?.value?.trim() || ""
         const bobina = document.getElementById("mlbFiltroBobina")?.value?.trim() || ""
 
-        const res = await window.PhotinoBridge.send({
-          action: "muestraLab.list",
-          data: {
-            estado, np, fechaDesde, fechaHasta, cliente, codigoProducto, descripcion, origen,
-            maquinaId: maquinaIdFiltro ? parseInt(maquinaIdFiltro, 10) : null,
-            analistaNombre, bobina
-          }
-        })
-
-        if (!res || res.ok === false) throw new Error(res?.error || "Error cargando muestras")
-
-        const items = res.data || []
+        const filtros = {
+          estado, fechaDesde, fechaHasta, cliente, codigoProducto, descripcion, origen,
+          maquinaId: maquinaIdFiltro ? parseInt(maquinaIdFiltro, 10) : null,
+          analistaNombre, bobina
+        }
+        const { items, nota } = await this._muestrasPorNp(np, filtros)
+        this._mostrarNotaFiltroNp(nota)
         this.renderDeepLinkBanner(items.length)
 
         if (items.length === 0) {
-          body.innerHTML = '<tr><td colspan="12" style="text-align:center;">Sin muestras registradas</td></tr>'
+          body.innerHTML = '<tr><td colspan="13" style="text-align:center;">Sin muestras registradas</td></tr>'
           return
         }
 
@@ -537,7 +532,7 @@ if (!window.MuestraLaboratorioController) {
             <td>${this._esc(m.fechaIngreso || "-")}</td>
             <td>${this._esc(m.origen || "-")}</td>
             <td>${this._esc(m.tipoMuestra || "-")}</td>
-            <td>${this._esc(m.np || "-")}</td>
+            ${this._celdasNp(this._fpsDe(m), m.np, this._claveArticulos(m.np, m.idProcesoFps))}
             <td>${this._esc(m.cliente || "-")}</td>
             <td>${this._esc(m.codigoProducto || "-")}</td>
             <td class="mlb-articulos" data-clave="${this._escAttr(this._claveArticulos(m.np, m.idProcesoFps))}">${this._celdaArticulos(this._articulosDe(m), m.np)}</td>
@@ -553,8 +548,69 @@ if (!window.MuestraLaboratorioController) {
         this._resolverArticulosLista(items)
       } catch (err) {
         console.error(err)
-        body.innerHTML = `<tr><td colspan="12" style="text-align:center;">${this._esc(err.message)}</td></tr>`
+        body.innerHTML = `<tr><td colspan="13" style="text-align:center;">${this._esc(err.message)}</td></tr>`
       }
+    }
+
+    // =====================================================================
+    // FILTRO NP: NP Faret o NP Innpack
+    // La API compara con la NP registrada (igualdad exacta) y una muestra puede estar registrada con cualquiera de
+    // las dos. Con una NP numérica se piden a FPS las órdenes que la tienen (como NP Faret o Innpack), se consulta
+    // cada NP equivalente y se deja solo la muestra cuya NP registrada, NP Faret o NP Innpack (de su propia orden
+    // FPS, misma regla del listado) es la buscada. Si FPS no responde, se busca solo la NP registrada y se avisa.
+    // =====================================================================
+    async _npsEquivalentes(np) {
+      try {
+        const res = await window.PhotinoBridge.send({ action: "muestraLab.consultarRegistrosFps", data: { np } })
+        if (!res || res.ok === false) {
+          const noExiste = /no se encontr/i.test(res?.error || "")
+          return { nps: [np], verificada: noExiste, motivo: noExiste ? "" : (res?.error || "FPS no respondió") }
+        }
+        const nps = new Set([np])
+        for (const o of res.data?.ordenes || [])
+          for (const v of [o.npFaret, o.npInnpack]) {
+            const s = String(v ?? "").trim()
+            if (this._npValida(s)) nps.add(s)
+          }
+        return { nps: [...nps], verificada: true, motivo: "" }
+      } catch (err) {
+        return { nps: [np], verificada: false, motivo: err?.message || "FPS no respondió" }
+      }
+    }
+
+    // filtros: el resto de los filtros del listado (sin np). Devuelve { items, nota }.
+    async _muestrasPorNp(np, filtros = {}) {
+      const listar = async n => {
+        const res = await window.PhotinoBridge.send({ action: "muestraLab.list", data: { ...filtros, np: n } })
+        if (!res || res.ok === false) throw new Error(res?.error || "Error cargando muestras")
+        return res.data || []
+      }
+      if (!this._npValida(np)) return { items: await listar(np), nota: "" }
+
+      const eq = await this._npsEquivalentes(np)
+      if (!eq.verificada) return { items: await listar(np), nota: `FPS no respondió: se buscó solo la NP registrada ${np}.` }
+      if (eq.nps.length === 1) return { items: await listar(np), nota: "" }
+
+      const porId = new Map()
+      for (const lista of await Promise.all(eq.nps.map(listar))) for (const m of lista) porId.set(m.id, m)
+      const candidatos = [...porId.values()]
+      await this._resolverArticulosLista(candidatos) // deja en caché la NP Faret / NP Innpack de cada muestra
+      const items = candidatos
+        .filter(m => {
+          if (String(m.np || "").trim() === np) return true
+          const r = this._fpsDe(m)
+          return !!r && (String(r.npFaret || "") === np || String(r.npInnpack || "") === np)
+        })
+        .sort((a, b) => String(b.fechaIngreso || "").localeCompare(String(a.fechaIngreso || "")) || b.id - a.id)
+      const otras = [...new Set(items.map(m => String(m.np || "").trim()).filter(n => n && n !== np))]
+      return { items, nota: otras.length ? `NP ${np}: incluye muestras registradas con la NP ${otras.join(", ")} (misma orden FPS).` : "" }
+    }
+
+    _mostrarNotaFiltroNp(nota) {
+      const el = document.getElementById("mlbFiltroNpNota")
+      if (!el) return
+      el.textContent = nota || ""
+      el.style.display = nota ? "" : "none"
     }
 
     // =====================================================================
@@ -597,6 +653,43 @@ if (!window.MuestraLaboratorioController) {
       return this._articulosCache.get(this._claveArticulos(m.np, m.idProcesoFps))
     }
 
+    // Resultado de FPS ya consultado para la muestra (también sin proceso: trae su NP Faret / NP Innpack).
+    _fpsDe(m) {
+      return this._articulosCache.get(this._claveArticulos(m.np, m.idProcesoFps))
+    }
+
+    // NP Faret / NP Innpack de la orden FPS de la muestra (mismo resultado de muestraLab.articulosNp). Sin orden
+    // inequívoca en FPS: NP Faret "-" y la NP registrada en gris, marcada como no verificada (nunca se adivina).
+    _npsDe(r, npRegistrada) {
+      const reg = String(npRegistrada || "").trim()
+      if (r && (r.npFaret || r.npInnpack)) return { faret: r.npFaret || "-", innpack: r.npInnpack || "-", verificada: true }
+      return { faret: "-", innpack: reg || "-", verificada: false, pendiente: !r && this._npValida(reg) }
+    }
+
+    _htmlCeldasNp(r, npRegistrada) {
+      const n = this._npsDe(r, npRegistrada)
+      if (n.pendiente) return ['<span style="color:#94A3B8;">…</span>', `<span style="color:#94A3B8;">${this._esc(n.innpack)}</span>`]
+      if (n.verificada) return [this._esc(n.faret), this._esc(n.innpack)]
+      const motivo = r ? ` (${this._motivoNp(r.estado)})` : ""
+      return ["-", n.innpack === "-" ? "-"
+        : `<span style="color:#94A3B8;" title="${this._escAttr(`NP registrada, sin verificar en FPS${motivo}`)}">${this._esc(n.innpack)}</span>`]
+    }
+
+    _motivoNp(estado) {
+      return {
+        SIN_ITEM_ELEGIDO: "FPS devuelve más de una orden para la NP y la muestra no tiene registro FPS elegido",
+        NP_NO_ENCONTRADA: "La NP no existe en FPS",
+        FPS_NO_DISPONIBLE: "FPS no respondió; intenta más tarde",
+        PROCESO_NO_ENCONTRADO: "El proceso FPS guardado con la muestra ya no aparece en FPS",
+      }[estado] || "sin orden FPS inequívoca"
+    }
+
+    _celdasNp(r, npRegistrada, clave) {
+      const [faret, innpack] = this._htmlCeldasNp(r, npRegistrada)
+      const c = this._escAttr(clave)
+      return `<td class="mlb-np-faret" data-clave="${c}">${faret}</td><td class="mlb-np-innpack" data-clave="${c}">${innpack}</td>`
+    }
+
     _mismoItem(a, b) {
       a = String(a ?? "").trim(); b = String(b ?? "").trim()
       if (/^\d+$/.test(a) && /^\d+$/.test(b)) return Number(a) === Number(b)
@@ -632,7 +725,7 @@ if (!window.MuestraLaboratorioController) {
         const np = String(m.np || "").trim()
         const idProcesoFps = Number(m.idProcesoFps) > 0 ? Number(m.idProcesoFps) : 0
         const clave = this._claveArticulos(np, idProcesoFps)
-        if (!this._npValida(np) || !idProcesoFps || vistos.has(clave) || this._articulosCache.has(clave)) continue
+        if (!this._npValida(np) || vistos.has(clave) || this._articulosCache.has(clave)) continue
         vistos.add(clave)
         pedidos.push({ np, idProcesoFps, clave })
       }
@@ -666,9 +759,41 @@ if (!window.MuestraLaboratorioController) {
     }
 
     _pintarCeldasArticulos(clave, np, r) {
+      // Sin proceso FPS el ítem nunca se consulta: la celda sigue en "Sin ítem elegido" (la consulta es solo para la NP).
+      const rArticulos = clave.endsWith("|0") ? { estado: "SIN_ITEM_ELEGIDO", articulos: [] } : r
       document.querySelectorAll("#mlbMuestrasBody td.mlb-articulos").forEach(td => {
-        if (td.dataset.clave === clave) td.innerHTML = this._celdaArticulos(r, np)
+        if (td.dataset.clave === clave) td.innerHTML = this._celdaArticulos(rArticulos, np)
       })
+      const [faret, innpack] = this._htmlCeldasNp(r, np)
+      document.querySelectorAll("#mlbMuestrasBody td.mlb-np-faret").forEach(td => { if (td.dataset.clave === clave) td.innerHTML = faret })
+      document.querySelectorAll("#mlbMuestrasBody td.mlb-np-innpack").forEach(td => { if (td.dataset.clave === clave) td.innerHTML = innpack })
+    }
+
+    // Ver muestra: NP Faret / NP Innpack con la misma regla y presentación del listado (también sin proceso FPS).
+    async _mostrarNpsDetalle(m) {
+      const pintar = r => {
+        if (document.getElementById("mlbDetId")?.textContent !== String(m.id)) return
+        const [faret, innpack] = this._htmlCeldasNp(r, m.np)
+        const ef = document.getElementById("mlbDetNpFaret"), ei = document.getElementById("mlbDetNpInnpack")
+        if (ef) ef.innerHTML = faret
+        if (ei) ei.innerHTML = innpack
+      }
+      let r = this._fpsDe(m)
+      if (!r && this._npValida(m.np)) {
+        try {
+          const idProcesoFps = Number(m.idProcesoFps) > 0 ? Number(m.idProcesoFps) : 0
+          const res = await window.PhotinoBridge.send({
+            action: "muestraLab.articulosNp",
+            data: { muestras: [{ np: String(m.np).trim(), idProcesoFps }] },
+          })
+          r = res && res.ok !== false ? (res.data || [])[0] : null
+          if (r && !["SAP_NO_DISPONIBLE", "FPS_NO_DISPONIBLE", "NO_DISPONIBLE"].includes(r.estado))
+            this._articulosCache.set(this._claveArticulos(m.np, m.idProcesoFps), r)
+        } catch (err) {
+          console.error("NP Faret/Innpack del detalle:", err)
+        }
+      }
+      pintar(r || (this._npValida(m.np) ? { estado: "FPS_NO_DISPONIBLE", articulos: [] } : undefined))
     }
 
     // Ver muestra: solo el ítem elegido al crearla (proceso FPS guardado).
@@ -1484,7 +1609,8 @@ if (!window.MuestraLaboratorioController) {
           <div><b>${this._esc(this._labelOrigenMaterial(m.origenMaterial))}</b>Origen del material</div>
           <div><b>${this._esc(m.tipoControl || "-")}</b>Tipo de control</div>
           <div><b>${this._esc(m.tipoMuestra || "-")}</b>Tipo de muestra</div>
-          <div><b>${this._esc(m.np || "-")}</b>NP</div>
+          <div><b id="mlbDetNpFaret">${this._htmlCeldasNp(this._fpsDe(m), m.np)[0]}</b>NP Faret</div>
+          <div><b id="mlbDetNpInnpack">${this._htmlCeldasNp(this._fpsDe(m), m.np)[1]}</b>NP Innpack</div>
           <div><b>${this._esc(m.cliente || "-")}</b>Cliente</div>
           <div><b id="mlbDetArticulos">-</b>Ítem / Artículo (NV INNPACK)</div>
           <div><b>${this._esc(m.codigoProducto || "-")}</b>Cód. producción (registrado)</div>
@@ -1501,7 +1627,8 @@ if (!window.MuestraLaboratorioController) {
             <div><b>${this._esc(m.fechaProduccionFps || "-")}</b>Fecha producción (FPS)</div>
           ` : ""}
         `
-        this._mostrarArticulosDetalle(m)
+        // Primero el ítem (deja en caché la consulta FPS de la muestra con proceso); luego sus NP, sin repetirla.
+        this._mostrarArticulosDetalle(m).then(() => this._mostrarNpsDetalle(m))
 
         const auditoriaFecha = document.getElementById("mlbDetAuditoriaFecha")
         if (m.fechaEnsayoModificadaPor) {
@@ -2175,9 +2302,9 @@ if (!window.MuestraLaboratorioController) {
       const btn = document.getElementById("mlbBtnInformeNp")
       if (btn) { btn.disabled = true; btn.textContent = "Generando…" }
       try {
-        const lista = await window.PhotinoBridge.send({ action: "muestraLab.list", data: { np } })
-        if (!lista || lista.ok === false) throw new Error(lista?.error || "No se pudieron consultar las muestras de la NP")
-        const ids = [...new Set((lista.data || []).filter(x => String(x.np || "").trim() === np).map(x => x.id))].sort((a, b) => a - b)
+        // Mismo criterio que el filtro NP del listado: NP Faret o NP Innpack de la misma orden FPS.
+        const { items: delNp, nota: notaNp } = await this._muestrasPorNp(np)
+        const ids = [...new Set(delNp.map(x => x.id))].sort((a, b) => a - b)
         const muestras = []
         const fallidas = []
         for (const id of ids) {
@@ -2186,7 +2313,8 @@ if (!window.MuestraLaboratorioController) {
           else fallidas.push({ id, motivo: r?.error || "sin respuesta" })
         }
         const [inspecciones, documentos] = await Promise.all([this._inspeccionesNp(np), this._documentosNp(np)])
-        await this._imprimirHtmlInforme(this._htmlInformeNp({ np, muestras, fallidas, inspecciones, documentos }))
+        await this._npsInformeNp(muestras)
+        await this._imprimirHtmlInforme(this._htmlInformeNp({ np, muestras, fallidas, inspecciones, documentos, notaNp }))
       } catch (err) {
         alert(err?.message || "No se pudo generar el informe consolidado")
       } finally {
@@ -2221,7 +2349,34 @@ if (!window.MuestraLaboratorioController) {
       }
     }
 
-    _htmlInformeNp({ np, muestras, fallidas, inspecciones, documentos }) {
+    // Deja en cada muestra su NP Faret / NP Innpack (m._nps) con la misma regla del listado. Si FPS falla, la
+    // NP registrada sin verificar; el informe se genera igual.
+    async _npsInformeNp(muestras) {
+      const pedidos = muestras.map(m => ({ np: String(m.np || "").trim(), idProcesoFps: Number(m.idProcesoFps) > 0 ? Number(m.idProcesoFps) : null }))
+        .filter(p => this._npValida(p.np))
+      let resultados = []
+      for (let i = 0; i < pedidos.length; i += 50) {
+        try {
+          const res = await window.PhotinoBridge.send({ action: "muestraLab.articulosNp", data: { muestras: pedidos.slice(i, i + 50) } })
+          if (res && res.ok !== false) resultados = resultados.concat(res.data || [])
+        } catch (err) {
+          console.error("Informe consolidado - NP Faret/Innpack:", err)
+        }
+      }
+      for (const m of muestras) {
+        const np = String(m.np || "").trim()
+        const idp = Number(m.idProcesoFps) > 0 ? Number(m.idProcesoFps) : 0
+        const r = resultados.find(x => String(x.np) === np && Number(x.idProcesoFps || 0) === idp)
+        m._nps = this._npsDe(r || null, np)
+      }
+    }
+
+    _textoNps(n) {
+      if (!n) return ""
+      return n.verificada ? `NP Faret: ${n.faret} · NP Innpack: ${n.innpack}` : `NP registrada: ${n.innpack} (sin verificar en FPS)`
+    }
+
+    _htmlInformeNp({ np, muestras, fallidas, inspecciones, documentos, notaNp = "" }) {
       const esc = v => this._esc(v)
       const ahora = new Date().toLocaleString("es-CL")
       const usuario = sessionStorage.getItem("nombreUsuario") || sessionStorage.getItem("codigoUsuario") || ""
@@ -2234,7 +2389,7 @@ if (!window.MuestraLaboratorioController) {
       const secciones = muestras.map(m => {
         const tablas = this._tablasInforme(m, m.ensayos || []).map(t => this._escaparTablaInforme(t))
         const adjuntos = m.adjuntos || []
-        const meta = [this._labelEtapa(m.origen), m.tipoMuestra, `Ingreso: ${m.fechaIngreso || "-"}`, `Ensayo: ${m.fechaEnsayo || "-"}`,
+        const meta = [this._textoNps(m._nps), this._labelEtapa(m.origen), m.tipoMuestra, `Ingreso: ${m.fechaIngreso || "-"}`, `Ensayo: ${m.fechaEnsayo || "-"}`,
           `Analista: ${m.analistaNombre || "-"}`, `Estado: ${this._labelEstado(m.estado)}`, `Evaluación: ${m.evaluacion || "Pendiente"}`]
           .filter(Boolean).map(p => `<span class="chip ${/^Evaluación: /.test(p) ? this._claseCumplimientoInforme(p.slice(12)) : ""}">${esc(p)}</span>`).join("")
         return `
@@ -2261,7 +2416,7 @@ ${this._cssInformeLab()}</style></head>
 <body>
   <div class="head">
     <div class="logo"><img src="${this._escAttr(logo)}" alt="${esc(empresa)}"></div>
-    <div class="tit"><small>${esc(empresa)} · Laboratorio de Calidad</small><h1>Informe consolidado por NP</h1><p>Muestras, ensayos, inspecciones y documentos registrados para la NP</p></div>
+    <div class="tit"><small>${esc(empresa)} · Laboratorio de Calidad</small><h1>Informe consolidado por NP</h1><p>Muestras, ensayos, inspecciones y documentos registrados para la NP${notaNp ? ` · ${esc(notaNp)}` : ""}</p></div>
     <div class="id"><span>Empresa</span><strong>${esc(empresa)}</strong><span style="margin-top:4px;">NP</span><strong>${esc(np)}</strong></div>
   </div>
   <div class="kpis" style="margin-top:9px;">
@@ -2325,6 +2480,9 @@ ${this._cssInformeLab()}</style></head>
         if (r && !["SAP_NO_DISPONIBLE", "FPS_NO_DISPONIBLE", "NO_DISPONIBLE"].includes(r.estado))
           this._articulosCache.set(this._claveArticulos(m.np, m.idProcesoFps), r)
       }
+      const fps = this._fpsDe(m) || r
+      if (fps?.npFaret) t.nvFaret = fps.npFaret
+      if (fps?.npInnpack) t.nvInnpack = fps.npInnpack
       if (r?.estado === "OK" && r.articulos?.length) {
         const items = [...new Set((r.items || []).map(p => p.item).filter(Boolean))]
         if (items.length) t.item = items.join(", ")

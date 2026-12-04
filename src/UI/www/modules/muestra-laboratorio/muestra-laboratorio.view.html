@@ -69,7 +69,7 @@
       </div>
       <div class="form-group">
         <label for="mlbFiltroNp">NP</label>
-        <input type="text" id="mlbFiltroNp" placeholder="Ej: 22443">
+        <input type="text" id="mlbFiltroNp" placeholder="Ej: 22443" title="NP Faret o NP Innpack: se incluyen las muestras de la misma orden FPS registradas con cualquiera de las dos">
       </div>
       <div class="form-group">
         <label for="mlbFiltroFechaDesde">Fecha desde</label>
@@ -125,6 +125,7 @@
       <button class="btn-secondary" id="mlbBtnLimpiarFiltros">Limpiar filtros</button>
       <button class="btn-secondary" id="mlbBtnInformeNp" title="Informe consolidado de todas las muestras, ensayos, inspecciones y documentos de la NP indicada en el filtro NP">Informe consolidado NP</button>
     </div>
+    <div id="mlbFiltroNpNota" class="mlb-filtro-np-nota" style="display:none;"></div>
   </div>
 
   <div class="card">
@@ -136,7 +137,8 @@
             <th>Fecha Ingreso</th>
             <th>Origen</th>
             <th>Tipo Muestra</th>
-            <th>NP</th>
+            <th title="NP Faret de la orden FPS de la muestra">NP Faret</th>
+            <th title="NP Innpack de la orden FPS de la muestra. En gris: NP registrada con la muestra, sin verificar en FPS">NP Innpack</th>
             <th>Cliente</th>
             <th title="Código de producción guardado con la muestra (histórico)">Cód. producción (registrado)</th>
             <th title="Ítems y números de artículo de la nota de venta INNPACK (SAP) asociada a la NP. El código registrado es el código de producción guardado con la muestra.">Ítem / Artículo</th>
@@ -147,7 +149,7 @@
           </tr>
         </thead>
         <tbody id="mlbMuestrasBody">
-          <tr><td colspan="12" style="text-align:center;">Cargando...</td></tr>
+          <tr><td colspan="13" style="text-align:center;">Cargando...</td></tr>
         </tbody>
       </table>
     </div>

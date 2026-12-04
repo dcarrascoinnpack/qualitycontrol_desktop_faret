@@ -9,10 +9,19 @@ window.Novedades = (() => {
     // `solo` (opcional): el punto aplica únicamente a esa empresa.
     const SLIDES = [
         {
+            titulo: "Laboratorio: NP Faret y NP Innpack",
+            icono: '<path d="M9 3h6M10 3v6L4.2 18.8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.3-2.2L14 9V3"/><path d="M7 15h10"/>',
+            puntos: [
+                { solo: "INNPACK", t: "El registro de muestras y el detalle «Ver» muestran la NP Faret y la NP Innpack de la orden FPS, con líneas que separan cada columna." },
+                { solo: "INNPACK", t: "El filtro NP acepta cualquiera de las dos e incluye las muestras de la misma orden registradas con la otra. El informe consolidado usa el mismo criterio." },
+                { solo: "INNPACK", t: "Si FPS no confirma la orden, se ve en gris la NP registrada con la muestra («sin verificar»). El Excel y PDF REG-LAB-04 traen «NP Faret – Innpack»." },
+            ],
+        },
+        {
             titulo: "Evolución mensual: elige cómo contar",
             icono: '<path d="M3 3v18h18"/><path d="M8 17V11M13 17V7M18 17v-4"/>',
             puntos: [
-                { solo: "FARET", t: "En Inicio, el gráfico \"Evolución mensual de No Conformidades\" tiene el selector \"Contar por\": Fecha de fabricación (como hasta ahora) o Fecha de ingreso a Data." },
+                { solo: "FARET", t: "En Inicio, el gráfico «Evolución mensual de No Conformidades» tiene el selector «Contar por»: Fecha de fabricación (como hasta ahora) o Fecha de ingreso a Data." },
                 { solo: "FARET", t: "Por fabricación, un mes puede crecer después: incluye registros fabricados en ese mes que se ingresan más tarde. Por ingreso, cada registro cuenta en el mes en que se cargó." },
             ],
         },
