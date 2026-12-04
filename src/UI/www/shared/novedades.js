@@ -3,34 +3,24 @@
 // Al publicar una versión nueva: cambiar ID y revisar SLIDES (máximo 3 ventanas). Para volver a verlo
 // en pruebas: localStorage.removeItem("qcc_novedades_visto") desde la consola.
 window.Novedades = (() => {
-    const ID = "1.8.41";
+    const ID = "1.8.42";
     const CLAVE = "qcc_novedades_visto";
 
     // `solo` (opcional): el punto aplica únicamente a esa empresa.
     const SLIDES = [
         {
-            titulo: "Trazabilidad más completa",
-            icono: '<path d="M12 3 3 7.5 12 12l9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/>',
+            titulo: "Evolución mensual: elige cómo contar",
+            icono: '<path d="M3 3v18h18"/><path d="M8 17V11M13 17V7M18 17v-4"/>',
             puntos: [
-                { solo: "INNPACK", t: "Trazabilidad se ordena en pestañas (Resumen, Producción y turnos, Materiales, Calidad, Despachos e inventario) con indicadores arriba y un filtro en cada tabla." },
-                { solo: "INNPACK", t: "Nuevo: turnos estimados, producto ingresado a bodega según SAP y no conformidades de la NP. Puedes abrir el PDF que SAP tiene adjunto a cada guía o factura." },
-                { solo: "INNPACK", t: "Puedes escribir la NP o la OT: si SAP tiene información aunque FPS no la tenga, igual se muestra. Una fuente caída aparece como No disponible, nunca como cero." },
+                { solo: "FARET", t: "En Inicio, el gráfico \"Evolución mensual de No Conformidades\" tiene el selector \"Contar por\": Fecha de fabricación (como hasta ahora) o Fecha de ingreso a Data." },
+                { solo: "FARET", t: "Por fabricación, un mes puede crecer después: incluye registros fabricados en ese mes que se ingresan más tarde. Por ingreso, cada registro cuenta en el mes en que se cargó." },
             ],
         },
         {
-            titulo: "La misma NP en los cuatro módulos",
-            icono: '<path d="M4 12h14M13 6l6 6-6 6"/>',
+            titulo: "Íconos renovados",
+            icono: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
             puntos: [
-                { solo: "INNPACK", t: "Con \"Continuar con la NP\" pasas entre Trazabilidad, Balance y mermas, Cierre y Certificados sin volver a escribirla." },
-                { solo: "INNPACK", t: "Al cerrar una NP se guarda una huella de los datos usados. El certificado de destrucción lo revisan y aprueban Calidad y Comercial." },
-            ],
-        },
-        {
-            titulo: "Pallets y Laboratorio",
-            icono: '<path d="M5 12l4 4L19 6"/>',
-            puntos: [
-                { solo: "INNPACK", t: "Clasificación de pallets: reclasificación total o parcial (estado PARCIAL) y fotos. Inspecciones Calidad muestra el ID de proceso de la tarja clasificada." },
-                { t: "Laboratorio: informe consolidado por NP, números con 2 decimales y consumo de papel (FARET por NV, INNPACK por lote de bobina)." },
+                { t: "Las tarjetas de Inicio y algunos botones usan íconos de línea más sobrios y legibles. Las funciones no cambian." },
             ],
         },
     ];

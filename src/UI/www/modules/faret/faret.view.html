@@ -16,7 +16,7 @@
 
         <div class="home-module-card" data-module-target="faret-inspecciones">
             <div>
-                <div class="home-module-card-title">📋 INSPECCIONES HOY</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>INSPECCIONES HOY</div>
                 <div class="home-module-card-value" id="fh-kpi-inspecciones-hoy">0</div>
                 <div class="home-module-card-label">
                     <span id="fh-kpi-inspecciones-defectos">0</span> con defectos
@@ -26,7 +26,7 @@
 
         <div class="home-module-card" data-module-target="faret-nc">
             <div>
-                <div class="home-module-card-title">🛡️ PNC INGRESADAS (HOY)</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/></svg>PNC INGRESADAS (HOY)</div>
                 <div class="home-module-card-value" id="fh-kpi-nc-hoy">0</div>
                 <div class="home-module-card-label">
                     <span id="fh-kpi-nc-abiertas">0</span> sin cerrar
@@ -36,7 +36,7 @@
 
         <div class="home-module-card" data-module-target="faret-nc">
             <div>
-                <div class="home-module-card-title">⚠️ ACCIONES VENCIDAS</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>ACCIONES VENCIDAS</div>
                 <div class="home-module-card-value" id="fh-kpi-acciones-vencidas">0</div>
                 <div class="home-module-card-label">
                     <span id="fh-kpi-acciones-pct">0%</span> completadas
@@ -46,7 +46,7 @@
 
         <div class="home-module-card" data-module-target="faret-maquinas">
             <div>
-                <div class="home-module-card-title">🏭 MÁQUINAS CON REGISTROS</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 21V10l6 4v-4l6 4V3h5v18z"/><path d="M2 21h20"/></svg>MÁQUINAS CON REGISTROS</div>
                 <div class="home-module-card-value" id="fh-kpi-maquinas-total">0</div>
                 <div class="home-module-card-label">
                     <span id="fh-kpi-maquinas-top">-</span>
@@ -90,9 +90,16 @@
             <div class="module-title">Evolución mensual de No Conformidades por tipo de PNC</div>
             <div class="fh-evol-barra">
                 <div id="fh-evol-sub" class="fh-evol-sub">Basado en fecha de fabricación real</div>
-                <select id="fh-evol-anio" title="Año de fabricación" disabled>
+                <div class="fh-evol-filtros">
+                    <label for="fh-evol-criterio">Contar por</label>
+                    <select id="fh-evol-criterio" title="Fecha con la que se asigna cada registro a un mes">
+                        <option value="fabricacion" selected>Fecha de fabricación</option>
+                        <option value="ingreso">Fecha de ingreso</option>
+                    </select>
+                    <select id="fh-evol-anio" title="Año" disabled>
                     <option value="">Cargando...</option>
-                </select>
+                    </select>
+                </div>
             </div>
             <canvas id="fh-chart-evolucion-tipo"></canvas>
             <div id="fh-evol-nota" class="fh-evol-nota"></div>
@@ -183,7 +190,7 @@
 
         <div class="home-module-card">
             <div>
-                <div class="home-module-card-title">🧊 CUARENTENAS (MES)</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>CUARENTENAS (MES)</div>
                 <div class="home-module-card-value" id="fh-kpi-cuarentenas-mes">0</div>
             </div>
         </div>
@@ -197,7 +204,7 @@
 
         <div class="home-module-card">
             <div>
-                <div class="home-module-card-title">📣 RECLAMOS (PERÍODO)</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v4M12 14h.01"/></svg>RECLAMOS (PERÍODO)</div>
                 <div class="home-module-card-value" id="fh-kpi-reclamos-total">0</div>
             </div>
         </div>
@@ -249,7 +256,7 @@
 
         <div class="home-module-card" data-module-target="faret-producto-terminado">
             <div>
-                <div class="home-module-card-title">📦 UNIDADES NC PRODUCTO TERMINADO (MES)</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>UNIDADES NC PRODUCTO TERMINADO (MES)</div>
                 <div class="home-module-card-value" id="fh-kpi-pt-unidades-nc">0</div>
                 <div class="home-module-card-label">
                     <span id="fh-kpi-pt-pct-nc">0%</span> no conformes
@@ -259,7 +266,7 @@
 
         <div class="home-module-card" data-module-target="faret-talleres-externos">
             <div>
-                <div class="home-module-card-title">🔧 TALLERES EXTERNOS ATRASADOS</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>TALLERES EXTERNOS ATRASADOS</div>
                 <div class="home-module-card-value" id="fh-kpi-taller-atrasados">0</div>
             </div>
         </div>
@@ -274,7 +281,7 @@
 
         <div class="home-module-card" data-module-target="faret-data">
             <div>
-                <div class="home-module-card-title">♻️ % RECUPERACIÓN PROMEDIO (MES)</div>
+                <div class="home-module-card-title"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>% RECUPERACIÓN PROMEDIO (MES)</div>
                 <div class="home-module-card-value" id="fh-kpi-pct-recuperacion">-</div>
             </div>
         </div>

@@ -17,6 +17,8 @@ window.FaretController = class FaretController {
             ?.addEventListener("click", () => this._pdfGraficos([...document.querySelectorAll(".home-module .card")]));
         document.getElementById("fh-evol-anio")
             ?.addEventListener("change", e => { this._evolAnio = Number(e.target.value) || null; this._renderEvolucion(); });
+        document.getElementById("fh-evol-criterio")
+            ?.addEventListener("change", e => { this._evolCriterio = e.target.value; this._agruparEvolucion(); });
         this._agregarBotonesPdf();
         this._loadDashboard();
     }
@@ -723,8 +725,19 @@ window.FaretController = class FaretController {
         return items;
     }
 
+    // Criterio de asignación al mes: fecha de fabricación (por defecto) o fecha de ingreso a Data.
+    static CRITERIOS_EVOLUCION = {
+        fabricacion: { campo: "fechaFabricacion", texto: "fecha de fabricación real", corto: "fecha de fabricación" },
+        ingreso: { campo: "fechaIngreso", texto: "fecha de ingreso a Data", corto: "fecha de ingreso" },
+    };
+
+    _criterioEvolucion() {
+        return FaretController.CRITERIOS_EVOLUCION[this._evolCriterio] || FaretController.CRITERIOS_EVOLUCION.fabricacion;
+    }
+
     async _cargarEvolucionAsync() {
         this._evol = undefined;
+        this._evolItems = null;
         const items = await this._traerDataCompleta();
         // El usuario pudo salir de Inicio mientras tanto.
         if (!document.getElementById("fh-chart-evolucion-tipo")) return;
@@ -733,7 +746,15 @@ window.FaretController = class FaretController {
             this._renderEvolucion();
             return;
         }
+        this._evolItems = items;
+        this._agruparEvolucion();
+    }
 
+    // Agrupa los registros ya traídos según el criterio elegido (sin volver a consultar la API).
+    _agruparEvolucion() {
+        const items = this._evolItems;
+        if (!items) return;
+        const campo = this._criterioEvolucion().campo;
         const series = FaretController.SERIES_EVOLUCION;
         const porAnio = {};
         const otrosPorAnio = {};
@@ -741,7 +762,7 @@ window.FaretController = class FaretController {
         items.forEach(r => {
             const tipo = String(r.tipoPnc || "").trim().toLowerCase();
             const s = series.findIndex(x => x.tipo === tipo);
-            const fecha = this._fechaIso(r.fechaFabricacion);
+            const fecha = this._fechaIso(r[campo]);
             if (s < 0) {
                 if (fecha) otrosPorAnio[fecha.slice(0, 4)] = (otrosPorAnio[fecha.slice(0, 4)] || 0) + 1;
                 return;
@@ -782,8 +803,8 @@ window.FaretController = class FaretController {
 
     _subtituloEvolucion() {
         const d = this._datosEvolucion();
-        return d ? `Basado en fecha de fabricación real · ${d.meses[0]} a ${d.meses[d.meses.length - 1]} ${this._evolAnio}`
-            : "Basado en fecha de fabricación real";
+        const base = `Basado en ${this._criterioEvolucion().texto}`;
+        return d ? `${base} · ${d.meses[0]} a ${d.meses[d.meses.length - 1]} ${this._evolAnio}` : base;
     }
 
     _renderEvolucion() {
@@ -806,8 +827,9 @@ window.FaretController = class FaretController {
             const partes = [];
             const otros = this._evol.otrosPorAnio[String(this._evolAnio)] || 0;
             if (otros) partes.push(`${otros} PNC de otros tipos (p. ej. "Rechazo") en ${this._evolAnio}`);
-            if (this._evol.sinFecha) partes.push(`${this._evol.sinFecha} PNC sin fecha de fabricación (todos los años)`);
-            nota.textContent = !d ? "Sin PNC con fecha de fabricación." : partes.length ? `No incluye: ${partes.join(" · ")}.` : "";
+            const corto = this._criterioEvolucion().corto;
+            if (this._evol.sinFecha) partes.push(`${this._evol.sinFecha} PNC sin ${corto} (todos los años)`);
+            nota.textContent = !d ? `Sin PNC con ${corto}.` : partes.length ? `No incluye: ${partes.join(" · ")}.` : "";
         }
         if (!d) return;
 

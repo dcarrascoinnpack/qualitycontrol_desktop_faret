@@ -543,7 +543,7 @@ console.log("🔥 APP INICIO");
             { text: "Iniciando sistema...", progress: 20 },
             { text: "Cargando módulos...", progress: 50 },
             { text: "Conectando a servicios...", progress: 80 },
-            { text: "Bienvenido 🚀", progress: 100 }
+            { text: "Bienvenido", progress: 100 }
         ]
 
         let i = 0

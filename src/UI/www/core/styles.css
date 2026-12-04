@@ -662,6 +662,22 @@ body {
     border-color: #93C5FD;
 }
 
+/* Íconos de trazo (SVG en línea, toman el color del texto) */
+.qcc-icono {
+    width: 1.15em;
+    height: 1.15em;
+    margin-right: 6px;
+    vertical-align: -0.2em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+}
+
+.home-module-card-title .qcc-icono { color: #2563EB; }
+
 /* HEADER CARD */
 .home-module .home-module-card-title {
     font-size: 14px;

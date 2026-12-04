@@ -57,7 +57,7 @@ window.TableUtils = (function () {
 
             franjaEl.innerHTML = `
                 <div class="tu-franja-header">
-                    <span>📌 Filas marcadas (${seleccionados.size})</span>
+                    <span><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 17v5M9 3h6l-1 7 4 4H6l4-4z"/></svg>Filas marcadas (${seleccionados.size})</span>
                     <button type="button" class="tu-franja-limpiar">Quitar todas</button>
                 </div>
                 <div class="table-container tu-franja-tabla-container">

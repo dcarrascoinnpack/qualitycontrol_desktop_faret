@@ -143,7 +143,7 @@ window.ControlDocumentalController = class ControlDocumentalController {
                 <td>${d.responsable ?? "-"}</td>
                 <td>
                     ${d.tieneAdjuntoVigente
-                        ? `<button class="btn-ghost cd-ver-adjunto-btn" data-version-id="${d.versionVigenteId}">📎 Ver</button>`
+                        ? `<button class="btn-ghost cd-ver-adjunto-btn" data-version-id="${d.versionVigenteId}"><svg class="qcc-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>Ver</button>`
                         : ""}
                     ${d.versionVigenteId
                         ? `<button class="btn-ghost cd-subir-adjunto-btn" data-version-id="${d.versionVigenteId}">${d.tieneAdjuntoVigente ? "Reemplazar" : "Adjuntar"}</button>`
