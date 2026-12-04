@@ -218,10 +218,17 @@ namespace QualityControlCenter.Modules.InventarioMuestras
                     var empresa = Texto(a, "empresa").ToUpperInvariant();
                     var nombre = Texto(a, "itemName");
                     var perfil = a.TryGetProperty("atributosTecnicos", out var at) ? Texto(at, "perfil") : "";
-                    if (empresa == "INNPACK") { nombreI = nombre; perfilI = perfil; }
-                    else if (empresa == "FARET") { nombreF = nombre; perfilF = perfil; }
+                    // apisapfaret informa la CompanyDB (INNPACK_PRODUCCION, FARET_PRODUCCION): se compara por prefijo.
+                    if (empresa.StartsWith("INNPACK")) { nombreI = nombre; perfilI = perfil; }
+                    else if (empresa.StartsWith("FARET")) { nombreF = nombre; perfilF = perfil; }
                 }
-                if (nombreI == null && nombreF == null) return (null, false);
+                // Compañías que fallaron (errors). También trae las omitidas por permiso (LENIAN, PHARPACK), que no cuentan.
+                bool Fallo(string pre) => doc.RootElement.TryGetProperty("errors", out var errs) && errs.ValueKind == JsonValueKind.Array
+                    && errs.EnumerateArray().Any(e => Texto(e, "empresa").ToUpperInvariant().StartsWith(pre));
+                // Sin fila de INNPACK ni FARET: si alguna falló, SAP no respondió; si no, el SKU no existe.
+                if (nombreI == null && nombreF == null) return (null, Fallo("INNPACK") || Fallo("FARET"));
+                // Sin INNPACK por falla de esa compañía: el perfil no se puede decidir (FARET solo vale si coincide con INNPACK).
+                if (nombreI == null && Fallo("INNPACK")) return (null, true);
                 var faret = !string.IsNullOrEmpty(perfilF) && nombreI != null && nombreI == nombreF ? perfilF : null;
                 var innpack = string.IsNullOrEmpty(perfilI) ? null : perfilI;
                 if (innpack != null && faret != null && innpack != faret)

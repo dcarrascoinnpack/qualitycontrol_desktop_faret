@@ -172,7 +172,7 @@ window.InventarioMuestrasController = function () {
         const sub = [f.desde || f.hasta ? `Troquel ${f.desde || "…"} a ${f.hasta || "…"}` : "", f.np ? `NP ${f.np}` : "", f.cliente ? `Cliente: ${f.cliente}` : "",
             $("inmAnuladas").checked ? "Incluye anuladas" : ""].filter(Boolean).join(" · ")
         try {
-            window.PrintExporter.printTable({ tableSelector: "#inmTablaPdf", titulo: "Inventario de Muestras", empresa: "INNPACK", subtitulo: sub, totalRegistros: filas.length })
+            window.PrintExporter.printTable({ tableSelector: "#inmTablaPdf", titulo: "Inventario de Muestras", empresa: "INNPACK", subtitulo: esc(sub), totalRegistros: filas.length })
         } finally {
             setTimeout(() => tabla.remove(), 1000)
         }
