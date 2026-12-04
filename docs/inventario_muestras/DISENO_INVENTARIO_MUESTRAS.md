@@ -361,3 +361,33 @@ repo):
 - EDITAR explícito y SIN_ACCESO.
 
 Pendiente: Photino nativo (persona), web Java (Fase 3, incluye `PermisosModulo.java`), SQL supervisado, importación histórica.
+
+## 13. Cierre de la Fase 2 y Fase 3 web (04-12-2026, local)
+
+- **API** `2132cd5`: la fecha de troquel de un registro FPS ya no se edita, como el resto de los datos FPS (prueba incluida,
+  304/304).
+- **Escritorio** `f17ff04` (módulo).
+- **Web Java** (sin commit):
+  - `InventarioMuestrasBridgeHandler`: reutiliza la consulta FPS de Laboratorio;
+  - reglas del gateway y `PermisosModulo` con la misma regla VER/EDITAR;
+  - contrato 359/359 y snapshot del front promovido a `f17ff04`.
+
+  El front es el mismo de Photino.
+- **Diferencia conocida web:** apisapfaret no autoriza `GET api/articulos/{itemCode}` al consumidor `QualityControlWeb`. Sin
+  ampliar permisos (pendiente de autorización), la web trata SAP como no disponible: el perfil sale del historial o se digita.
+- Endurecimiento común: un SKU formado solo por puntos no arma una ruta hacia SAP.
+- Validación manual: `GUIA_VALIDACION_MANUAL.md`.
+- **Validación local de la web:** gateway 0.13.0 local contra el entorno aislado (API `2132cd5`, FPS/SAP ficticios). Resultados:
+  - búsqueda por ambas NP y NP con dos órdenes;
+  - NP inexistente;
+  - componentes preseleccionados igual que en Photino;
+  - registro con datos inyectados ignorados (`origen`/`creadoPor`);
+  - sesión ajena rechazada;
+  - repetido sin motivo rechazado (llega `data.repetidos`);
+  - fecha FPS bloqueada;
+  - conflicto de versión (llega `versionActual`);
+  - anulación;
+  - Excel;
+  - VER sin escritura.
+
+  Java 1355/1355, contrato Python 90/90, Node 37/37.

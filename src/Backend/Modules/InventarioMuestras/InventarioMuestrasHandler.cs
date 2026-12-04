@@ -204,6 +204,7 @@ namespace QualityControlCenter.Modules.InventarioMuestras
         // mismo nombre en ambas compañías; si ambos existen y difieren, ninguno (se avisa). caido = SAP no respondió.
         private async Task<(Perfil? Perfil, bool Caido)> PerfilSap(string sku)
         {
+            if (sku.Length == 0 || sku.All(ch => ch == '.')) return (null, false); // "." o ".." no son SKU: no se arma una ruta relativa hacia SAP
             if (!_sap.IsConfigured) return (null, true);
             var (ok, body) = await _sap.GetAsync($"api/articulos/{Uri.EscapeDataString(sku)}");
             if (!ok) return (null, true);
